@@ -674,10 +674,10 @@
     if (pct < -0.02) {
       if (isDeload(day())) return { c: "eq", t: "🟡 Semana de descarga: toca ir más suave, es lo previsto." };
       var stLate = starEx(day()) && starEx(day()).id === ex.id && sh >= 1 ? " Es tu ejercicio estrella: hazlo al principio, en fresco." : "";
-      if (late && pct >= -0.05) return { c: "eq", t: "🟡 Baja un poco (" + det + "): " + (sh >= 2 ? "hoy lo hiciste " + sh + " puestos más tarde que la última vez, con más fatiga acumulada." : "normal al final de la sesión, con la fatiga acumulada.") + stLate + tqBad };
+      if (late && pct >= -0.05) return { c: "eq", t: "🟡 Baja un poco (" + det + "): " + (sh >= 2 ? "hoy lo hiciste " + sh + " puestos más tarde que la última vez, con más fatiga acumulada." : "al final de la sesión la fatiga pesa más, pero aquí también toca apretar para mejorar.") + stLate + tqBad };
       return { c: "down", t: "🟠 Baja un poco (" + det + ")." + (sh >= 2 ? " Hoy lo hiciste " + sh + " puestos más tarde que la última vez: llegar más cansado resta fuerza." : late ? " Va al final de la sesión: la fatiga acumulada cuenta." : " Revisa descanso, sueño o fatiga; un día flojo es normal.") + stLate + tqBad };
     }
-    if (late) return { c: "up", t: "🟢 Mantener aquí está bien: va al final de la sesión, con fatiga acumulada" + (sameKg ? "" : " (" + det + ")") + "." + tqBad };
+    if (late) return { c: "eq", t: "🟡 Te mantienes" + (sameKg ? "" : " (" + det + ")") + ". Va al final de la sesión y la fatiga pesa, pero aquí también hay que apretar para progresar." + tqBad };
     return { c: "eq", t: "🟡 Te mantienes: mismo rendimiento que la última vez" + (sameKg ? "" : " (" + det + ")") + "." + tqBad };
   }
   function repRange(r) { var m = String(r || "").match(/(\d+)\s*(?:-|–|a)\s*(\d+)/); if (m) return [+m[1], +m[2]]; m = String(r || "").match(/(\d+)/); return m ? [+m[1], +m[1]] : null; }
@@ -706,7 +706,7 @@
     if (allTop && kg) { var nk = kg + stepKg(kg, ex, kgs); return out(1, "⬆️", "sube de " + kgTxt(kg) + " a " + kgTxt(nk) + " kg y vuelve a " + min + " reps."); }
     if (allTop) return out(1, "⬆️", "llegaste arriba del rango; añade dificultad (más peso o más lento).");
     if (anyLow) return out(3, "➡️", "mantén " + (kg ? kgTxt(kg) + " kg" : "el peso") + " y busca llegar a " + min + " reps en todas las series.");
-    if (isLate(ex)) return out(2, "➕", "mismo peso" + (kg ? " (" + kgTxt(kg) + " kg)" : "") + ": mejor técnica o 1 rep más. Va al final, con fatiga: mantener ya está bien.");
+    if (isLate(ex)) return out(2, "➕", "mismo peso" + (kg ? " (" + kgTxt(kg) + " kg)" : "") + ", intenta 1 rep más por serie (hasta " + max + "). Va al final y la fatiga pesa, pero aprieta igual.");
     return out(2, "➕", "mismo peso" + (kg ? " (" + kgTxt(kg) + " kg)" : "") + ", intenta 1 rep más por serie (hasta " + max + ").");
   }
   function briefItems(d) {
