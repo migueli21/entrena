@@ -68,3 +68,11 @@
 /* Figura de mujer */
 .bz.hair,.mz.hair{fill:#5b463a}
 .bz.line.bust,.mz.line.bust{stroke:color-mix(in srgb,var(--cream) 45%,transparent);stroke-width:1.3}
+/* Muñequito en la cabecera de cada ejercicio */
+.musbtn{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:2px;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:4px 6px 3px;cursor:pointer;color:var(--muted);font:inherit;align-self:flex-start}
+.musbtn small{font-size:9px;letter-spacing:.06em;text-transform:uppercase;line-height:1}
+.thumbfig{width:32px;height:auto;display:block}
+.thumbfig .mz{stroke-width:2}
+.brief-sheet .mini{border-top:0;padding-top:0;margin-top:0}
+.brief-sheet .minit{display:none}
+.brief-sheet .minifig{width:130px}

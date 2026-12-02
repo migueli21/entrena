@@ -779,6 +779,20 @@
     var b = ov.querySelector(".btn"); if (b) b.focus();
   }
 
+  // Muñequito con los músculos del ejercicio (como la pegatina de las máquinas): al tocarlo, ventana con el muñeco grande y la ficha de cada músculo
+  function musBtn(ex) {
+    var th = window.EYLCuerpo && window.EYLCuerpo.thumb && window.EYLCuerpo.thumb(ex); if (!th) return null;
+    function open(e) {
+      e.stopPropagation(); e.preventDefault();
+      var m = window.EYLCuerpo.mini(ex); if (!m) return;
+      var close = overlay("Músculos que trabaja", function (close) {
+        return [el("p", { class: "bkick", text: ex.n }), m, el("button", { class: "btn primary wide", type: "button", text: "Cerrar", onclick: function () { close(); } })];
+      });
+      var ov = document.querySelector(".brief-ov"); if (ov) ov.addEventListener("click", function (ev) { if (ev.target === ov) close(); });
+    }
+    return el("button", { class: "musbtn", type: "button", "aria-label": "Ver los músculos que trabaja " + ex.n, onclick: open,
+      onkeydown: function (e) { e.stopPropagation(); } }, [th, el("small", { text: "Músculos" })]);
+  }
   function card(ex, i) {
     var E = exLog(ex);
     var folded = isFolded(ex);
@@ -819,6 +833,7 @@
         el("p", { class: "meta", text: (ex.extra ? "No pautado · " : "") + seriesText(ex) + ((ex.g || []).length ? " · " + ex.g.join(", ") : "") + (ex.uni ? " · unilateral: elige brazo o pierna y lado" : "") }),
         ordTag, goal, sum, vd
       ]),
+      musBtn(ex),
       el("span", { class: "chev", "aria-hidden": "true", text: "▾" })
     ]);
     c.appendChild(head);

@@ -300,6 +300,16 @@
     return box;
   }
 
+  // ---- muñequito para la cabecera de cada ejercicio (como la pegatina de las máquinas): la vista donde está el músculo principal ----
+  function thumb(ex) {
+    var w = split(ex); if (!w || !Object.keys(w).length) return null;
+    var top = Math.max.apply(null, Object.keys(w).map(function (k) { return w[k]; }));
+    function score(def) { return Object.keys(def).reduce(function (t, k) { return t + (k !== "base" && w[k] ? (w[k] === top ? 10 : 1) * w[k] : 0); }, 0); }
+    var def = score(BACK) > score(FRONT) ? BACK : FRONT;
+    var svg = svgEl("svg", { viewBox: "28 6 144 406", class: "thumbfig", "aria-hidden": "true" });
+    paint(svg, def, "mz", function (k) { return w[k] ? ["mz " + (w[k] === top ? "p1" : w[k] >= 0.5 ? "p2" : "p3"), false] : ["mz off", false]; }, null, isFem());
+    return svg;
+  }
   // o: {done: items, plan: items, title}
   function card(o) {
     var sec = h("section", "card bodycard");
@@ -358,5 +368,5 @@
     paint();
     return sec;
   }
-  window.EYLCuerpo = { card: card, split: split, tally: tally, zonas: R, mini: mini, ficha: ficha };
+  window.EYLCuerpo = { card: card, split: split, tally: tally, zonas: R, mini: mini, ficha: ficha, thumb: thumb };
 })();
