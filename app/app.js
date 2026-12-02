@@ -305,6 +305,7 @@
     if (!asCoach && /^(mas|nutri|segui|ciclo)$/.test(UI.view)) UI.view = "entreno"; // el cliente siempre entra por su entreno
     ST.cicloTab = asCoach ? null : lsGet("eyl-ciclotab-" + c.id, null); // pestaña «Mi ciclo» solo para mujeres (se confirma al leer sus datos)
     if (!asCoach) checkCicloTab(c);
+    window.EYL_MUJER = !!lsGet("eyl-mujer-" + c.id, false); checkMujer(c); // muñeco de mujer en el mapa y en «Cómo se hace»
     loading();
     Promise.all([api.getPlan(c.id), api.getLogs(c.id)]).then(function (r) {
       ST.PLAN = r[0];
@@ -333,6 +334,14 @@
       if (!asCoach) loadSG();
       render();
     }).catch(function (x) { shell([topbar(), el("p", { class: "err", text: errMsg(x) })]); });
+  }
+  function checkMujer(c) {
+    if (!window.EYLNutri || !window.EYLNutri.isWoman || !api.sb) return;
+    window.EYLNutri.isWoman({ sb: api.sb, client: c }).then(function (t) {
+      if (t === null || t === undefined || ST.clientId !== c.id) return;
+      var v = !!t; lsSet("eyl-mujer-" + c.id, v);
+      if (v !== window.EYL_MUJER) { window.EYL_MUJER = v; if (ST.PLAN) render(); }
+    }, function () {});
   }
   function checkCicloTab(c) {
     if (!window.EYLNutri || !window.EYLNutri.isWoman || !api.sb) return;

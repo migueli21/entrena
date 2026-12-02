@@ -36,3 +36,35 @@
 .bodysrc summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
 .bodysrc ul{margin:4px 0 0;padding-left:18px;display:grid;gap:4px}
 .bodysrc a{color:var(--accent)}
+/* Muñeco de cada ejercicio y ficha del músculo (2 dic 2026) */
+.mini{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px;margin-top:4px}
+.minit{margin:0;font-weight:700}
+.minifigs{display:flex;justify-content:center;gap:14px}
+.minifig{width:96px;height:auto;display:block;touch-action:manipulation}
+.mz{stroke:var(--surface);stroke-width:1.2;stroke-linejoin:round}
+.mz.base,.mz.off{fill:#3a403b}
+.mz.line{fill:none;stroke:color-mix(in srgb,var(--surface) 70%,transparent);stroke-width:1}
+.mz.p1{fill:#e53935;cursor:pointer}
+.mz.p2{fill:#ff8a65;cursor:pointer}
+.mz.p3{fill:#8d5a4a;cursor:pointer}
+.mz.sel{stroke:var(--cream);stroke-width:2.4}
+.minileg{display:grid;grid-template-columns:auto 1fr;gap:6px 8px;align-items:start;font-size:12px}
+.minileg>span{font-weight:700;padding-top:6px;display:inline-flex;align-items:center;gap:5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.minileg>span::before{content:"";width:10px;height:10px;border-radius:3px;display:inline-block}
+.minileg .ml1::before{background:#e53935}.minileg .ml2::before{background:#ff8a65}
+.minichips{display:flex;flex-wrap:wrap;gap:6px}
+.minichip{font:inherit;font-size:13px;border-radius:999px;padding:5px 10px;min-height:32px;border:1px solid var(--line);background:var(--surface2);color:var(--fg);cursor:pointer}
+.minichip.p1{border-color:color-mix(in srgb,#e53935 60%,var(--line))}
+.minichip.p2{border-color:color-mix(in srgb,#ff8a65 50%,var(--line))}
+.minihint{margin:0}
+.ficha{background:var(--surface2);border-radius:12px;padding:10px 12px;display:grid;gap:6px;font-size:14px}
+.ficha p{margin:0}
+.ficha .fichat{font-family:var(--display);font-size:17px;text-transform:uppercase;line-height:1.1}
+.ficha .fichaev{font-size:12px;color:var(--muted)}
+.ficha .fichasrc{margin:0;padding-left:18px;font-size:12px;display:grid;gap:3px}
+.ficha .fichasrc a{color:var(--accent)}
+.bodyinfo .ficha{background:transparent;padding:6px 0 0;border-top:1px solid var(--line);border-radius:0}
+.bodyinfo .ficha .fichat{display:none}
+/* Figura de mujer */
+.bz.hair,.mz.hair{fill:#5b463a}
+.bz.line.bust,.mz.line.bust{stroke:color-mix(in srgb,var(--cream) 45%,transparent);stroke-width:1.3}

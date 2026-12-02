@@ -142,6 +142,7 @@
       kids.push(h("ol", { class: "comolist" }, c.p.map(function (t) { return h("li", { text: t }); })));
       if (c.v) kids.push(h("video", { class: "comovid", src: c.v, muted: "", loop: "", playsinline: "", autoplay: "", preload: "none" }));
     });
+    if (window.EYLCuerpo && window.EYLCuerpo.mini) { var mu = window.EYLCuerpo.mini(ex); if (mu) kids.push(mu); } // muñeco con los músculos que trabaja
     var det = h("details", { class: "como" }, kids);
     var seenK = "eyl-como-" + (who || "x"), seen = lsGet(seenK, {}), key = cs.map(function (c) { return c.id; }).join("+");
     if (!seen[key]) { det.open = true; seen[key] = 1; lsSet(seenK, seen); }

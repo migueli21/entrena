@@ -168,25 +168,137 @@
 
   function lvl(v) { return !v ? 0 : v < 3 ? 1 : v < 6 ? 2 : v < 10 ? 3 : 4; }
   function svgEl(t, a) { var e = document.createElementNS(NS, t); Object.keys(a || {}).forEach(function (k) { e.setAttribute(k, a[k]); }); return e; }
-  function figure(def, data, label, onPick) {
-    var svg = svgEl("svg", { viewBox: "28 6 144 406", class: "bodyfig", role: "img", "aria-label": label });
-    function draw(d, cls, key) {
+  // ---- figura de mujer (decisión de Miguel, 2 dic 2026): mismas zonas, con hombros y brazos más estrechos, cintura, cadera, pecho y pelo ----
+  var FEM_S = { trap_sup: .88, del_lat: .88, del_ant: .88, del_post: .88, pec_sup: .9, pec_med: .9, bic_larga: .88, bic_corta: .88, braquial: .88,
+    tri_larga: .88, tri_lat: .88, trap_med: .9, dorsal: .86, recto_abd: .9, oblicuos: .84, lumbar: .88,
+    glu_may: 1.1, glu_med: 1.12, vastos: 1.08, recto_fem: 1.08, aductores: 1.08, bf: 1.08, semis: 1.08 };
+  var FEM_BASE = { f: [.95, .9, .88, 1.1, 1.04, 1, 1], b: [.95, .9, .88, .88, 1.1, 1.04, 1] };
+  var HAIR_F = "M100 8c-15 0-24 10-24 25 0 12 1 23-4 34 7 3 15 2 19-3-4-9-4-20-3-30 1-9 5-14 12-15z";
+  var HAIR_B = "M100 8c-15 0-24 10-24 25 0 12 1 23-4 34 9 4 20 4 28 2z";
+  var BUST_F = "M100 96c-7-1-17 1-23 7-4 5-3 12 3 15 7 3 15 2 20-3";
+  function isFem() { return !!window.EYL_MUJER; }
+  // dibuja una vista; zc(k) → [clase, se puede tocar]; pre = "bz" (mapa) o "mz" (muñeco)
+  function paint(svg, def, pre, zc, onPick, fem) {
+    var back = def === BACK;
+    function put(parent, d, cls, key) {
       [null, "matrix(-1 0 0 1 200 0)"].forEach(function (tr) {
         var p = svgEl("path", { d: d, class: cls }); if (tr) p.setAttribute("transform", tr);
-        if (key) { p.setAttribute("data-r", key); p.addEventListener("click", function () { onPick(key); }); }
-        svg.appendChild(p);
+        if (key) { p.setAttribute("data-r", key); if (onPick) p.addEventListener("click", function () { onPick(key); }); }
+        parent.appendChild(p);
       });
     }
-    def.base.forEach(function (d) { draw(d, "bz base"); });
+    function grp(sc) { if (!fem || !sc || sc === 1) return svg; var g = svgEl("g", { transform: "matrix(" + sc + " 0 0 1 " + (100 - 100 * sc) + " 0)" }); svg.appendChild(g); return g; }
+    if (fem && !back) put(svg, HAIR_F, pre + " hair");
+    def.base.forEach(function (d, i) { put(grp(FEM_BASE[back ? "b" : "f"][i]), d, pre + " base"); });
     Object.keys(def).forEach(function (k) {
-      if (k === "base") return; var v = data[k] ? data[k].v : 0;
-      def[k].forEach(function (d) { draw(d, (/^M\d+ \d+h\d+$/.test(d) ? "bz line" : "bz m l" + lvl(v)), k); });
+      if (k === "base") return; var g = grp(FEM_S[k]);
+      def[k].forEach(function (d) {
+        if (/^M\d+ \d+h\d+$/.test(d)) { put(g, d, pre + " line"); return; }
+        var c = zc(k); put(g, d, c[0], c[1] ? k : null);
+      });
     });
+    if (fem && back) put(svg, HAIR_B, pre + " hair");
+    if (fem && !back) put(grp(.9), BUST_F, pre + " line bust");
+  }
+  function figure(def, data, label, onPick) {
+    var svg = svgEl("svg", { viewBox: "28 6 144 406", class: "bodyfig", role: "img", "aria-label": label });
+    paint(svg, def, "bz", function (k) { return ["bz m l" + lvl(data[k] ? data[k].v : 0), true]; }, onPick, isFem());
     var t = svgEl("text", { x: "100", y: "410", class: "bodycap", "text-anchor": "middle" }); t.textContent = label; svg.appendChild(t);
     return svg;
   }
   function f1(v) { return (Math.round(v * 10) / 10).toString().replace(".", ","); }
   function h(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+
+  // ---- ficha de cada músculo: qué hace y dónde se trabaja más (comprobado en PubMed el 2 dic 2026) ----
+  // n: ✅ estudios de crecimiento muscular · 🟡 evidencia limitada (actividad eléctrica o pocos estudios) · 🧠 anatomía, sin estudios por zona
+  var REF = {
+    chaves: ["Chaves 2020 · press inclinado frente a plano", "10.70252/FDNB1158"],
+    larsen: ["Larsen 2025 · elevación lateral con mancuerna o con polea", "10.3389/fphys.2025.1611468"],
+    andersen: ["Andersen 2014 · anchura del agarre en el jalón (actividad eléctrica)", "10.1097/JSC.0000000000000232"],
+    pedrosa: ["Pedrosa 2023 · curl Scott en la parte baja frente a la alta del recorrido", "10.3390/sports11020039"],
+    maeo22: ["Maeo 2022 · tríceps con el brazo por encima de la cabeza", "10.1080/17461391.2022.2100279"],
+    kino26: ["Kinoshita 2026 · extensión de cuádriceps frente a prensa", "10.1249/MSS.0000000000003957"],
+    kass26: ["Kassiano 2026 · sentadilla frente a extensión de cuádriceps", "10.1519/JSC.0000000000005338"],
+    kubo: ["Kubo 2019 · sentadilla completa frente a media", "10.1007/s00421-019-04181-y"],
+    plotkin: ["Plotkin 2023 · hip thrust frente a sentadilla", "10.3389/fphys.2023.1279170"],
+    attarieh: ["Attarieh 2026 · extensión de cadera frente a abducción", "10.1519/JSC.0000000000005701"],
+    maeo21: ["Maeo 2021 · curl femoral sentado frente a tumbado", "10.1249/MSS.0000000000002523"],
+    bourne: ["Bourne 2017 · extensión de cadera frente a nórdico", "10.1136/bjsports-2016-096130"],
+    kino23: ["Kinoshita 2023 · gemelo de pie frente a sentado", "10.3389/fphys.2023.1272106"]
+  };
+  var FICHA = {
+    pec_sup: ["Lleva el brazo hacia delante y hacia arriba.", "El press y las aperturas con el banco inclinado (unos 30-45°) la trabajan algo más que en plano; el press plano también la hace crecer.", "✅", ["chaves"]],
+    pec_med: ["Junta los brazos por delante del pecho y los baja desde arriba.", "Press de banca plano, press en máquina, aperturas y fondos. En plano crece más esta parte que con el banco inclinado.", "✅", ["chaves"]],
+    del_ant: ["Sube el brazo hacia delante.", "Trabaja mucho en todos los press de pecho y de hombro, así que casi nunca hace falta un ejercicio solo para él.", "🧠", []],
+    del_lat: ["Separa el brazo del cuerpo hacia el lado.", "Elevaciones laterales: con mancuerna y con polea crece lo mismo en gente entrenada. Elige la que te deje hacerla mejor.", "🟡", ["larsen"]],
+    del_post: ["Lleva el brazo hacia atrás con el codo abierto.", "Pájaro, face pull y reverse fly; también ayuda en los remos con los codos abiertos.", "🧠", []],
+    trap_sup: ["Sube los hombros hacia las orejas.", "Encogimientos. También trabaja al sujetar peso con los brazos (peso muerto, paseo del granjero).", "🧠", []],
+    trap_med: ["Junta las escápulas y las baja.", "Remos con los codos abiertos llevando las escápulas atrás, face pull y la Y en banco.", "🧠", []],
+    dorsal: ["Baja el brazo desde arriba y lo lleva hacia atrás pegado al cuerpo.", "Jalones, dominadas, pullover y remos con los codos pegados. En el jalón, un agarre de 1 a 2 veces el ancho de los hombros activa el dorsal parecido: elige el que te deje más peso con buena técnica.", "🟡", ["andersen"]],
+    lumbar: ["Mantiene la espalda recta y la extiende.", "Peso muerto, rumano e hiperextensiones. Trabaja sobre todo sujetando la postura.", "🧠", []],
+    bic_larga: ["Dobla el codo, gira la palma hacia arriba y cruza el hombro.", "Curl con el brazo por detrás del cuerpo (inclinado, Bayesian), que la estira más. No hay estudios que midan el crecimiento de cada cabeza por separado.", "🧠", []],
+    bic_corta: ["Dobla el codo y ayuda a subir el brazo hacia delante.", "Curl Scott o predicador. Insistir en la parte baja del recorrido (codo casi estirado) hizo crecer más el bíceps cerca del codo.", "✅", ["pedrosa"]],
+    braquial: ["Dobla el codo con cualquier agarre; es el que más fuerza hace al doblarlo.", "Trabaja en todos los curls; con agarre martillo o prono se suma el braquiorradial (antebrazo).", "🧠", []],
+    tri_larga: ["Estira el codo y lleva el brazo hacia atrás (cruza el hombro).", "Con el brazo por encima de la cabeza (extensión en polea alta, press francés) creció cerca de 1,5 veces más que con el brazo pegado al cuerpo.", "✅", ["maeo22"]],
+    tri_lat: ["Estiran el codo.", "Trabajan en cualquier extensión de tríceps y en los press. Con el brazo por encima de la cabeza también crecieron más (1,4 veces).", "✅", ["maeo22"]],
+    recto_abd: ["Dobla el tronco hacia delante y lo mantiene firme.", "Crunch (mejor con peso, en polea o máquina), elevación de piernas y rueda.", "🧠", []],
+    oblicuos: ["Giran el tronco, lo inclinan hacia el lado y frenan los giros.", "Leñador, Pallof (aguantar sin girar) y plancha lateral.", "🧠", []],
+    recto_fem: ["Estira la rodilla y sube la pierna (cruza la cadera).", "La extensión de cuádriceps sentado es lo que más lo hace crecer. En la sentadilla y la prensa casi no crece.", "✅", ["kino26", "kass26", "kubo"]],
+    vastos: ["Estiran la rodilla.", "Sentadilla, prensa, hack, zancadas y extensiones: crecen con todos.", "✅", ["kubo", "kino26"]],
+    aductores: ["Juntan las piernas y ayudan a extender la cadera.", "Máquina de aducción y sentadilla profunda: la sentadilla completa los hizo crecer más del doble que la media sentadilla.", "✅", ["kubo", "kino26"]],
+    glu_may: ["Extiende la cadera: sube la pelvis y empuja hacia delante.", "Hip thrust y sentadilla lo hacen crecer parecido, y la sentadilla profunda más que la media. La extensión de cadera trabaja más su parte baja; la abducción, la alta.", "✅", ["plotkin", "kubo", "attarieh"]],
+    glu_med: ["Separa la pierna hacia el lado y sujeta la pelvis cuando apoyas una sola pierna.", "Abducciones (máquina, polea o banda). Aun así crece poco: un 4 % en 10 semanas de abducción, y casi nada con hip thrust o sentadilla.", "🟡", ["attarieh", "plotkin"]],
+    bf: ["Dobla la rodilla y extiende la cadera.", "El curl femoral sentado lo hace crecer más que el tumbado (con la cadera doblada el músculo está más estirado). El rumano y la extensión de cadera trabajan más esta cabeza.", "✅", ["maeo21", "bourne"]],
+    semis: ["Doblan la rodilla y ayudan a extender la cadera.", "Curl femoral (mejor sentado que tumbado) y nórdico.", "✅", ["maeo21", "bourne"]],
+    gastro: ["Te pone de puntillas con la rodilla estirada y ayuda a doblarla.", "Gemelo de pie, con la rodilla estirada: creció un 9-12 % frente a casi nada sentado.", "✅", ["kino23"]],
+    soleo: ["Te pone de puntillas, sobre todo con la rodilla doblada.", "Crece igual de pie que sentado.", "✅", ["kino23"]]
+  };
+  var EVT = { "✅": "Con estudios de crecimiento muscular", "🟡": "Evidencia limitada", "🧠": "Basado en anatomía: no hay estudios por zona" };
+  function ficha(k) {
+    var f = FICHA[k]; if (!f) return null;
+    var box = h("div", "ficha");
+    box.appendChild(h("b", "fichat", R[k][0]));
+    var p1 = h("p"); p1.appendChild(h("strong", null, "Qué hace: ")); p1.appendChild(document.createTextNode(f[0])); box.appendChild(p1);
+    var p2 = h("p"); p2.appendChild(h("strong", null, "Dónde se trabaja más: ")); p2.appendChild(document.createTextNode(f[1])); box.appendChild(p2);
+    box.appendChild(h("span", "fichaev", f[2] + " " + EVT[f[2]]));
+    if (f[3].length) {
+      var ul = h("ul", "fichasrc");
+      f[3].forEach(function (r) { var li = h("li"), a = h("a", null, REF[r][0]); a.href = "https://doi.org/" + REF[r][1]; a.target = "_blank"; a.rel = "noopener"; li.appendChild(a); ul.appendChild(li); });
+      box.appendChild(ul);
+    }
+    return box;
+  }
+  // ---- muñeco de cada ejercicio: principal en rojo, los que ayudan más suave (como la pegatina de las máquinas) ----
+  function mini(ex) {
+    var w = split(ex); if (!w || !Object.keys(w).length) return null;
+    var keys = Object.keys(w).sort(function (a, b) { return w[b] - w[a]; });
+    var main = keys.filter(function (k) { return w[k] >= 1; }), help = keys.filter(function (k) { return w[k] < 1; });
+    if (!main.length) { main = keys.filter(function (k) { return w[k] === w[keys[0]]; }); help = keys.filter(function (k) { return main.indexOf(k) < 0; }); } // p. ej. pushdown: las dos cabezas a 0,7
+    var box = h("div", "mini"), figs = h("div", "minifigs"), info = h("div", "miniinfo"), picked = null;
+    box.appendChild(h("p", "minit", "💪 Músculos que trabaja"));
+    function lv(k) { return main.indexOf(k) >= 0 ? "p1" : w[k] >= 0.5 ? "p2" : "p3"; }
+    function draw() {
+      figs.innerHTML = "";
+      [[FRONT, "Frente"], [BACK, "Espalda"]].forEach(function (v) {
+        var def = v[0], any = Object.keys(def).some(function (k) { return k !== "base" && w[k]; });
+        if (!any) return;
+        var svg = svgEl("svg", { viewBox: "28 6 144 406", class: "minifig", role: "img", "aria-label": v[1] });
+        paint(svg, def, "mz", function (k) { return w[k] ? ["mz " + lv(k) + (k === picked ? " sel" : ""), true] : ["mz off", false]; }, pick, isFem());
+        figs.appendChild(svg);
+      });
+    }
+    function pick(k) { picked = picked === k ? null : k; draw(); info.innerHTML = ""; if (picked) info.appendChild(ficha(picked)); }
+    function chips(list, cls) { var d = h("div", "minichips"); list.forEach(function (k) { var b = h("button", "minichip " + cls, R[k][0].replace(/ \(.*\)/, "")); b.type = "button"; b.onclick = function () { pick(k); }; d.appendChild(b); }); return d; }
+    draw();
+    box.appendChild(figs);
+    var leg = h("div", "minileg");
+    leg.appendChild(h("span", "ml1", "Principal")); leg.appendChild(chips(main, "p1"));
+    if (help.length) { leg.appendChild(h("span", "ml2", "Ayudan")); leg.appendChild(chips(help, "p2")); }
+    box.appendChild(leg);
+    box.appendChild(h("p", "meta minihint", "Toca un músculo para ver qué hace y dónde se trabaja más."));
+    box.appendChild(info);
+    return box;
+  }
 
   // o: {done: items, plan: items, title}
   function card(o) {
@@ -224,6 +336,7 @@
         info.appendChild(h("span", "bodyev" + (EV[picked] ? " ok" : ""), EV[picked] ? "Reparto basado en estudios de crecimiento muscular." : "* Reparto basado en anatomía: no hay estudios que midan el crecimiento de esta zona por separado."));
         if (d) { var ul = h("ul"); Object.keys(d.src).sort(function (a, b) { return d.src[b] - d.src[a]; }).forEach(function (n) { ul.appendChild(h("li", null, n + ": " + f1(d.src[n]))); }); info.appendChild(ul); }
         else info.appendChild(h("span", "meta", "Esta semana no hay ejercicios que la trabajen."));
+        var fc = ficha(picked); if (fc) info.appendChild(fc);
       } else info.appendChild(h("span", "meta", "Toca un músculo de la figura."));
       rank.innerHTML = "";
       var keys = Object.keys(R).filter(function (k) { return data[k] && data[k].v > 0; }).sort(function (a, b) { return data[b].v - data[a].v; });
@@ -245,5 +358,5 @@
     paint();
     return sec;
   }
-  window.EYLCuerpo = { card: card, split: split, tally: tally, zonas: R };
+  window.EYLCuerpo = { card: card, split: split, tally: tally, zonas: R, mini: mini, ficha: ficha };
 })();
