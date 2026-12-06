@@ -331,6 +331,7 @@
         return;
       }
       if (UI.w == null || UI.w >= ST.PLAN.semanas.length) UI.w = currentWeek();
+      else if (mesoOf(UI.w).i < mesoOf(currentWeek()).i) { UI.w = currentWeek(); UI.d = 0; } // empezó un mesociclo nuevo: abrir el actual
       if (!asCoach) loadSG();
       render();
     }).catch(function (x) { shell([topbar(), el("p", { class: "err", text: errMsg(x) })]); });
@@ -397,6 +398,17 @@
     var b = new Date(a); b.setDate(b.getDate() + 6);
     return fmt(a) + " – " + fmt(b);
   }
+  // Mesociclos: plan.mesos = [{n:"Mesociclo 1", desde:0}, {n:"Mesociclo 2", desde:4}] (desde = índice de su primera semana).
+  // Sin mesos, todo el plan es un solo bloque y las semanas se numeran como siempre.
+  function mesos() { return ((ST.PLAN && ST.PLAN.mesos) || []).filter(function (m) { return m && m.desde >= 0; }).slice().sort(function (a, b) { return a.desde - b.desde; }); }
+  function mesoOf(w) {
+    var ms = mesos(), n = ST.PLAN.semanas.length; if (!ms.length) return { i: 0, n: "", desde: 0, hasta: n - 1, solo: true };
+    var k = 0; ms.forEach(function (m, i) { if (w >= m.desde) k = i; });
+    return { i: k, n: ms[k].n || "Mesociclo " + (k + 1), desde: ms[k].desde, hasta: ms[k + 1] ? Math.min(n - 1, ms[k + 1].desde - 1) : n - 1, solo: ms.length < 2 };
+  }
+  function semTxt(w) { var m = mesoOf(w); return "Semana " + (w - m.desde + 1) + (m.solo ? "" : " · " + m.n); }
+  function wl(w) { var m = mesoOf(w); return "S" + (w - m.desde + 1); }
+  function wRange(w) { var m = mesoOf(w), a = []; for (var i = m.desde; i <= m.hasta; i++) a.push(i); return a; }
   function week() { return ST.PLAN.semanas[UI.w]; }
   function day() {
     var w = week();
@@ -574,11 +586,21 @@
   }
   function nav(weeksOnly) {
     var weeks = el("div", { class: "chips", role: "tablist", "aria-label": "Semana" });
-    ST.PLAN.semanas.forEach(function (w, i) {
+    var cm = mesoOf(UI.w), mrow = null;
+    if (!cm.solo) { // fila de mesociclos encima de las semanas
+      mrow = el("div", { class: "chips mesos", role: "tablist", "aria-label": "Mesociclo" });
+      mesos().forEach(function (m, k) {
+        var mm = mesoOf(m.desde), on = k === cm.i, cw = currentWeek();
+        mrow.appendChild(el("button", { type: "button", role: "tab", "aria-selected": String(on), class: "chip meso" + (on ? " on" : ""),
+          onclick: function () { UI.w = cw >= mm.desde && cw <= mm.hasta ? cw : mm.desde; UI.d = 0; render(); } },
+          [el("b", { text: mm.n }), el("small", { text: (weekDates(mm.desde).split(" – ")[0] || "") + " – " + (weekDates(mm.hasta).split(" – ")[1] || "") })]));
+      });
+    }
+    wRange(UI.w).forEach(function (i) {
       weeks.appendChild(el("button", { type: "button", role: "tab", "aria-selected": String(i === UI.w), class: "chip" + (i === UI.w ? " on" : ""),
-        onclick: function () { UI.w = i; render(); } }, [el("b", { text: "S" + (i + 1) }), el("small", { text: weekDates(i) })]));
+        onclick: function () { UI.w = i; render(); } }, [el("b", { text: wl(i) }), el("small", { text: weekDates(i) })]));
     });
-    if (weeksOnly) return el("nav", { class: "nav" }, [weeks]);
+    if (weeksOnly) return el("nav", { class: "nav" }, [mrow, weeks]);
     var days = el("div", { class: "days", role: "tablist", "aria-label": "Día" });
     week().dias.forEach(function (d, i) {
       var L = ST.LOG[UI.w + "-" + i];
@@ -597,7 +619,7 @@
     });
     if (!ST.editing && !ST.readOnly && !ST.coachWrite) days.appendChild(el("button", { type: "button", class: "daytab addday", onclick: newExtraDay }, [
       el("span", { class: "dnum", text: "+ Extra" }), el("span", { class: "dname", text: "Entreno no pautado" })]));
-    return el("nav", { class: "nav" }, [weeks, days]);
+    return el("nav", { class: "nav" }, [mrow, weeks, days]);
   }
   function dateRow() {
     var L = dayLog();
@@ -1396,10 +1418,11 @@
     var allG = {};
     ST.PLAN.semanas.forEach(function (wk) { wk.dias.forEach(function (d) { d.ej.forEach(function (ex) { groupsOf(ex).forEach(function (g) { allG[g] = true; }); }); }); });
     var eh = [el("th", { text: "Grupo" })];
-    ST.PLAN.semanas.forEach(function (_, i) { eh.push(el("th", { class: i === w ? "cur" : "", text: "S" + (i + 1) })); });
+    var vr = wRange(w);
+    vr.forEach(function (i) { eh.push(el("th", { class: i === w ? "cur" : "", text: wl(i) })); });
     var eb = GROUPS.concat(["Sin grupo"]).filter(function (g) { return allG[g]; }).map(function (g) {
       var tds = [el("th", { scope: "row", text: g })];
-      ST.PLAN.semanas.forEach(function (wk, wi) {
+      vr.forEach(function (wi) { var wk = ST.PLAN.semanas[wi];
         var h = 0, p = 0;
         wk.dias.forEach(function (d, di) { d.ej.forEach(function (ex) {
           if (groupsOf(ex).indexOf(g) < 0) return; var div = ex.uni ? 2 : 1; p += ex.series.length / div; h += exStats(wi, di, ex).sets / div;
@@ -1409,8 +1432,8 @@
       return el("tr", null, tds);
     });
     return el("main", { class: "day" }, [
-      window.EYLCuerpo ? window.EYLCuerpo.card({ done: bodyDone, plan: bodyPlan, title: "Mapa muscular · Semana " + (w + 1) }) : null,
-      el("section", { class: "card" }, [el("h2", { text: "Volumen · Semana " + (w + 1) }),
+      window.EYLCuerpo ? window.EYLCuerpo.card({ done: bodyDone, plan: bodyPlan, title: "Mapa muscular · " + semTxt(w) }) : null,
+      el("section", { class: "card" }, [el("h2", { text: "Volumen · " + semTxt(w) }),
         el("p", { class: "meta", text: "Series por grupo muscular: hechas / pautadas. En unilaterales cuenta 1 serie por cada pareja izquierda-derecha." }),
         el("div", { class: "tablewrap" }, [el("table", { class: "vtable" }, [el("thead", null, [el("tr", null, head)]), el("tbody", null, body)])])]),
       el("section", { class: "card" }, [el("h2", { text: "Series hechas por semana" }),
@@ -1445,26 +1468,26 @@
     return svg;
   }
   function progressionView() {
-    var nW = ST.PLAN.semanas.length;
+    var pr = wRange(UI.w), w0 = pr[0], nW = pr[pr.length - 1] + 1, pm = mesoOf(UI.w);
     var main = el("main", { class: "day" });
     main.appendChild(el("section", { class: "card" }, [
-      el("h2", { text: "Progresión semana a semana" }),
+      el("h2", { text: "Progresión semana a semana" + (pm.solo ? "" : " · " + pm.n) }),
       el("p", { class: "meta", text: "Cada barra son los kilos movidos esa semana (reps × kg de todas las series). Debajo: series hechas, repeticiones totales y kilo máximo. Verde: sube · Naranja: se mantiene · Rojo: baja respecto a la semana anterior." })
     ]));
-    var base = ST.PLAN.semanas[0], coachV = ST.mode === "entrenador";
+    var base = ST.PLAN.semanas[w0], coachV = ST.mode === "entrenador";
     if (coachV) main.appendChild(el("p", { class: "meta", text: "🔢 «hecho N.º»: puesto en que lo hizo el cliente esa semana (naranja si no es el del plan; «?» si lo apuntó todo de golpe o lo apuntaste tú). Hacer un ejercicio más tarde resta fuerza en ese ejercicio." }));
     base.dias.forEach(function (d0, di) {
       main.appendChild(el("h3", { class: "dayhead", text: "Día " + (di + 1) + (d0.nombre ? " · " + d0.nombre : "") }));
       if (coachV) { // nota del cliente de cada semana en este día
         var ns = [];
-        for (var wn = 0; wn < nW; wn++) { var Ln = ST.LOG[wn + "-" + di]; if (!Ln || Ln.borrado || !(Ln.terminado || hasSets(Ln))) continue;
-          var Sn = Ln.sesion || {}; ns.push(el("li", { class: Sn.sen || Sn.ajuste ? "" : "none" }, [el("b", { text: "S" + (wn + 1) + " " }), Sn.sen || Sn.ajuste ? [Sn.sen ? senTxt(Sn.sen) : "", Sn.ajuste ? ajTxt(Sn.ajuste) : "", Sn.esf ? "esf. " + Sn.esf : ""].filter(Boolean).join(" · ") + (Sn.com ? " · «" + (Sn.com.length > 60 ? Sn.com.slice(0, 58) + "…" : Sn.com) + "»" : "") : "sin nota"])); }
+        for (var wn = w0; wn < nW; wn++) { var Ln = ST.LOG[wn + "-" + di]; if (!Ln || Ln.borrado || !(Ln.terminado || hasSets(Ln))) continue;
+          var Sn = Ln.sesion || {}; ns.push(el("li", { class: Sn.sen || Sn.ajuste ? "" : "none" }, [el("b", { text: wl(wn) + " " }), Sn.sen || Sn.ajuste ? [Sn.sen ? senTxt(Sn.sen) : "", Sn.ajuste ? ajTxt(Sn.ajuste) : "", Sn.esf ? "esf. " + Sn.esf : ""].filter(Boolean).join(" · ") + (Sn.com ? " · «" + (Sn.com.length > 60 ? Sn.com.slice(0, 58) + "…" : Sn.com) + "»" : "") : "sin nota"])); }
         if (ns.length) main.appendChild(el("ul", { class: "daynotes" }, ns));
       }
       d0.ej.forEach(function (ex0) {
         if (ex0.act) return; // la activación no se apunta
         var rows = [], tons = [];
-        for (var w = 0; w < nW; w++) {
+        for (var w = w0; w < nW; w++) {
           var dd = ST.PLAN.semanas[w].dias[di];
           var ex = dd && (dd.ej.filter(function (e) { return e.id === ex0.id; })[0] || dd.ej.filter(function (e) { return e.n === ex0.n; })[0]);
           var st = ex ? exStats(w, di, ex) : null;
@@ -1484,7 +1507,7 @@
           var col = el("div", { class: "pcol" + (r.w === UI.w ? " cur" : "") }, [
             el("span", { class: "pval", text: has && ton ? num(ton) : "" }),
             el("div", { class: "ptrack" }, [el("div", { class: cls + (has ? "" : " empty"), style: "height:" + h + "%" })]),
-            el("span", { class: "pwk", text: "S" + (r.w + 1) }),
+            el("span", { class: "pwk", text: wl(r.w) }),
             el("span", { class: "pstat", text: has ? num(st.sets / r.dv) + "/" + num(r.planned / r.dv) + (r.dv > 1 ? " ser/lado" : " ser") : "—" }),
             el("span", { class: "pstat", text: has ? num(st.reps / r.dv) + (r.dv > 1 ? " reps/lado" : " reps") : "" }),
             el("span", { class: "pstat", text: has && st.kg ? num(st.kg) + " kg máx" : "" }),
@@ -1500,7 +1523,7 @@
             el("div", { class: "titles" }, [el("h2", { text: (d0.star === ex0.id ? "⭐ " : "") + ex0.n }), el("p", { class: "meta", text: (ex0.g || []).join(", ") + ((ex0.g || []).length ? " · " : "") + "kg movidos por semana" })]),
             el("span", { class: "pill " + t.cls, text: t.txt })
           ]),
-          el("div", { class: "pchart", role: "img", "aria-label": "Kilos movidos por semana: " + tons.map(function (v, i) { return "S" + (i + 1) + " " + (v ? num(v) : "sin datos"); }).join(", ") }, cols)
+          el("div", { class: "pchart", role: "img", "aria-label": "Kilos movidos por semana: " + tons.map(function (v, i) { return wl(w0 + i) + " " + (v ? num(v) : "sin datos"); }).join(", ") }, cols)
         ]));
       });
     });
@@ -1515,7 +1538,7 @@
       main.appendChild(el("section", { class: "card" }, [el("div", { class: "tablewrap" }, [el("table", { class: "ptable" }, [
         el("thead", null, [el("tr", null, [el("th", { text: "Ejercicio" }), el("th", { text: "Cuándo" }), el("th", { text: "Series" }), el("th", { text: "Kg máx" })])]),
         el("tbody", null, xs.map(function (x) {
-          return el("tr", null, [el("th", { scope: "row", text: x.ex.n }), el("td", { text: "S" + (x.w + 1) + " · " + x.ses }), el("td", { text: String(x.st.sets) }), el("td", { text: x.st.kg ? num(x.st.kg) : "—" })]);
+          return el("tr", null, [el("th", { scope: "row", text: x.ex.n }), el("td", { text: semTxt(x.w) + " · " + x.ses }), el("td", { text: String(x.st.sets) }), el("td", { text: x.st.kg ? num(x.st.kg) : "—" })]);
         }))])])]));
     }
     return main;
@@ -1562,7 +1585,7 @@
   function editDayHead(d) {
     function txt(v, on, attrs) { var i = el("input", Object.assign({ type: "text", value: v || "" }, attrs || {})); i.addEventListener("input", function () { on(i.value); ST.dirty = true; }); return i; }
     var wrap = el("section", { class: "card edit" }, [
-      el("h2", { text: "Editando · Semana " + (UI.w + 1) + " · Día " + (UI.d + 1) }),
+      el("h2", { text: "Editando · " + semTxt(UI.w) + " · Día " + (UI.d + 1) }),
       field("Nombre del día", txt(d.nombre, function (v) { d.nombre = v; }), "block"),
       field("Objetivo de la sesión (lo ve el cliente arriba del día)", txt(d.obj, function (v) { if (v) d.obj = v; else delete d.obj; }, { placeholder: "p. ej. Fuerza en sentadilla y volumen de glúteo" }), "block"),
       field("Ejercicio estrella", (function () { // select() se desactiva en solo lectura y el panel edita con readOnly

@@ -333,3 +333,7 @@ button.prevhint{cursor:pointer;min-height:40px}
 .nq.tq{border-top:1px solid var(--line);padding-top:10px}
 .pstat.ptq.mejor{color:var(--accent);font-weight:700}
 .pstat.ptq.peor{color:var(--warn)}
+.chips.mesos{margin-bottom:6px}
+.chip.meso{padding:4px 10px;border-radius:999px;flex-direction:row;align-items:baseline;gap:6px}
+.chip.meso b{font-size:13px;font-family:var(--body,inherit);font-weight:700;letter-spacing:.02em}
+.chip.meso:not(.on){background:transparent}
