@@ -62,3 +62,5 @@ body.tq-lock{overflow:hidden}
 .tq-plist{margin:0 0 8px;padding-left:18px}
 .tq-plist li{margin:2px 0}
 .tq-hint2{margin:4px 0 8px;font-size:13px;color:var(--muted)}
+.tq-trim{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}
+.tq-trim input{accent-color:var(--accent);width:100%}

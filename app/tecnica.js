@@ -49,6 +49,82 @@
       return sb.from("nutri_cliente").upsert({ cliente_id: id, data: d }).then(function (r) { if (r.error) throw r.error; ENV[id] = Promise.resolve(L); return L; });
     });
   }
+  // ---------- recorte del vídeo en el móvil: elige el tramo (máx. 10 s) y se graba de nuevo, más ligero ----------
+  function pickMime() {
+    var R = window.MediaRecorder; if (!R || !R.isTypeSupported) return null;
+    var L = ["video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"];
+    for (var i = 0; i < L.length; i++) if (R.isTypeSupported(L[i])) return L[i];
+    return null;
+  }
+  function fmtS(t) { return (Math.round(t * 10) / 10).toFixed(1).replace(".", ",") + " s"; }
+  function trimmer(f, coach, flash, done, cancel) {
+    var url = URL.createObjectURL(f), D = 0, ini = 0, fin = 0, busy = false, loopOn = false;
+    var ov = h("div", { class: "tq-ov", role: "dialog", "aria-modal": "true", "aria-label": "Recortar el vídeo" }), sh = h("div", { class: "tq-sheet" }); ov.appendChild(sh);
+    function close() { loopOn = false; try { v.pause(); } catch (e) {} URL.revokeObjectURL(url); if (ov.parentNode) ov.parentNode.removeChild(ov); document.body.classList.remove("tq-lock"); }
+    var v = h("video", { src: url, playsinline: true, muted: true, preload: "auto", class: "tq-video" }); v.muted = true;
+    var rI = h("input", { type: "range", min: "0", max: "0", step: "0.1", value: "0", "aria-label": "Inicio del tramo" });
+    var rF = h("input", { type: "range", min: "0", max: "0", step: "0.1", value: "0", "aria-label": "Final del tramo" });
+    var lI = h("span", { class: "tq-time" }), lF = h("span", { class: "tq-time" }), info = h("p", { class: "meta" });
+    var nota = h("textarea", { rows: "2", placeholder: "¿Qué quieres que mire " + coach + "? (opcional)" });
+    var go = h("button", { class: "btn primary wide", type: "button", text: "Enviar este tramo", disabled: true });
+    var prev = h("button", { class: "btn ghost small", type: "button", text: "▶ Ver el tramo" });
+    function upd(which) {
+      ini = parseFloat(rI.value); fin = parseFloat(rF.value);
+      if (fin - ini > MAXSEG) { if (which === "i") fin = ini + MAXSEG; else ini = fin - MAXSEG; }
+      if (fin - ini < 1) { if (which === "i") ini = Math.max(0, fin - 1); else fin = Math.min(D, ini + 1); }
+      rI.value = String(ini); rF.value = String(fin);
+      lI.textContent = "Desde " + fmtS(ini); lF.textContent = "Hasta " + fmtS(fin);
+      info.textContent = "Tramo de " + fmtS(fin - ini) + (D > MAXSEG ? " (máximo " + MAXSEG + " s)" : "");
+      v.pause(); loopOn = false; prev.textContent = "▶ Ver el tramo";
+      v.currentTime = which === "f" ? fin : ini;
+    }
+    rI.oninput = function () { upd("i"); }; rF.oninput = function () { upd("f"); };
+    v.addEventListener("loadedmetadata", function () {
+      D = v.duration || 0; if (!isFinite(D) || !D) { info.textContent = "No se puede leer este vídeo. Prueba con otro."; return; }
+      rI.max = rF.max = String(D); rI.value = "0"; rF.value = String(Math.min(D, MAXSEG)); upd("i"); go.disabled = false;
+    });
+    v.addEventListener("error", function () { info.textContent = "Este móvil no puede abrir el vídeo. Prueba con otro."; });
+    v.addEventListener("timeupdate", function () { if (loopOn && v.currentTime >= fin) { v.currentTime = ini; } });
+    prev.onclick = function () { if (loopOn) { loopOn = false; v.pause(); prev.textContent = "▶ Ver el tramo"; return; } loopOn = true; v.currentTime = ini; v.play(); prev.textContent = "⏸ Parar"; };
+    go.onclick = function () {
+      if (busy) return; busy = true; go.disabled = true; loopOn = false;
+      var whole = ini < 0.15 && fin > D - 0.15 && f.size <= MAXMB * 1048576; // si ya es corto y se envía entero, no hace falta recortar
+      if (whole) { var n0 = nota.value.trim(); close(); done(f, n0); return; }
+      var mime = pickMime(), cv0 = document.createElement("canvas");
+      if (!mime || !cv0.captureStream) { busy = false; go.disabled = false; info.textContent = "Este móvil no deja recortar aquí. Recórtalo en Fotos (Editar) a " + MAXSEG + " s y vuelve a enviarlo."; return; }
+      var sc = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight)); cv0.width = Math.round(v.videoWidth * sc / 2) * 2; cv0.height = Math.round(v.videoHeight * sc / 2) * 2;
+      var ctx = cv0.getContext("2d"), st = cv0.captureStream(30), rec, chunks = [];
+      try { rec = new MediaRecorder(st, { mimeType: mime, videoBitsPerSecond: 2500000 }); } catch (e) { rec = new MediaRecorder(st); }
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      rec.onstop = function () {
+        var type = (rec.mimeType || mime).split(";")[0], blob = new Blob(chunks, { type: type });
+        var out = new File([blob], "tramo." + (/mp4/.test(type) ? "mp4" : "webm"), { type: type });
+        var n1 = nota.value.trim(); close(); done(out, n1);
+      };
+      info.textContent = "Recortando… 0,0 s de " + fmtS(fin - ini) + ". No cierres la app.";
+      v.currentTime = ini;
+      v.addEventListener("seeked", function start() {
+        v.removeEventListener("seeked", start);
+        ctx.drawImage(v, 0, 0, cv0.width, cv0.height); rec.start(250);
+        v.play().then(function () {}, function () {});
+        (function frame() {
+          ctx.drawImage(v, 0, 0, cv0.width, cv0.height);
+          info.textContent = "Recortando… " + fmtS(Math.max(0, v.currentTime - ini)) + " de " + fmtS(fin - ini) + ". No cierres la app.";
+          if (v.currentTime >= fin || v.ended) { v.pause(); if (rec.state !== "inactive") rec.stop(); return; }
+          requestAnimationFrame(frame);
+        })();
+      });
+    };
+    sh.appendChild(h("div", { class: "tq-top" }, [h("div", {}, [h("p", { class: "bkick", text: "Enviar a " + coach }), h("h2", { text: "Elige el momento" })]),
+      h("button", { class: "tq-x", type: "button", "aria-label": "Cancelar", text: "✕", onclick: function () { close(); cancel(); } })]));
+    sh.appendChild(h("p", { class: "meta", text: "Mueve las dos barras hasta dejar solo las repeticiones que quieres que vea (" + MAXSEG + " segundos como máximo)." }));
+    sh.appendChild(v);
+    sh.appendChild(h("div", { class: "tq-trim" }, [lI, rI, lF, rF]));
+    sh.appendChild(h("div", { class: "tq-row" }, [info, prev]));
+    sh.appendChild(h("label", { class: "tq-lab" }, ["Tu pregunta", nota]));
+    sh.appendChild(go);
+    document.body.appendChild(ov); document.body.classList.add("tq-lock");
+  }
   function dur(f) { // duración del vídeo en segundos (0 si no se puede leer: entonces se deja pasar)
     return new Promise(function (res) {
       var u = URL.createObjectURL(f), v = document.createElement("video"), done = false;
@@ -72,15 +148,13 @@
       if (!c) { inp.disabled = true; b.addEventListener("click", function () { if (o.flash) o.flash("Primero acepta el permiso de «Revisión de tu técnica», arriba en Entreno."); }); }
       inp.onchange = function () {
         var f = inp.files && inp.files[0]; if (!f) return;
-        if (f.size > MAXMB * 1048576) { if (o.flash) o.flash("Pesa demasiado (" + Math.round(f.size / 1048576) + " MB; máximo " + MAXMB + "). Recórtalo a " + MAXSEG + " segundos o grábalo en 1080p."); inp.value = ""; return; }
-        var isFoto = /^image\//.test(f.type);
-        (isFoto ? Promise.resolve(0) : dur(f)).then(function (sec) {
-          if (sec > MAXSEG + 0.5) { if (o.flash) o.flash("El vídeo dura " + Math.round(sec) + " s y el máximo es " + MAXSEG + ". Recórtalo en Fotos (Editar) y vuelve a enviarlo."); inp.value = ""; return; }
-          send(f);
-        });
+        if (/^image\//.test(f.type)) {
+          if (f.size > MAXMB * 1048576) { if (o.flash) o.flash("La foto pesa demasiado."); inp.value = ""; return; }
+          send(f, window.prompt("¿Qué quieres que mire " + coach + "? (opcional)") || ""); return;
+        }
+        trimmer(f, coach, o.flash, function (out, nota) { send(out, nota); }, function () { inp.value = ""; });
       };
-      function send(f) {
-        var nota = window.prompt("¿Qué quieres que mire " + coach + "? (opcional)") || "";
+      function send(f, nota) {
         var foto = /^image\//.test(f.type), ext = ((f.name.match(/\.([a-z0-9]+)$/i) || [])[1] || (foto ? "jpg" : "mp4")).toLowerCase();
         var id = Date.now().toString(36), path = o.client.id + "/tecnica/envios/" + id + "." + ext;
         b.classList.add("tq-busy"); b.firstChild.textContent = "Subiendo… no cierres la app";
