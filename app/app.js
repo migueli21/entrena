@@ -503,7 +503,8 @@
       if (!ST.editing && window.EYLAviso && api.sb) { // aviso del entrenador: el cliente lo lee arriba; el entrenador lo escribe aquí
         if (ST.mode === "entrenador" && !ST.coachWrite) main.appendChild(window.EYLAviso.coachCard({ sb: api.sb, client: ST.client, plan: ST.PLAN, flash: flash,
           save: function () { return api.savePlan(ST.clientId, ST.PLAN); }, rerender: render }));
-        else if (ST.mode !== "entrenador") main.appendChild(window.EYLAviso.clientCard({ sb: api.sb, client: ST.client, plan: ST.PLAN, flash: flash, coachName: CFG.ENTRENADOR }));
+        if (ST.mode === "entrenador" && window.EYLTecnica && window.EYLTecnica.pendingCard) main.appendChild(window.EYLTecnica.pendingCard({ sb: api.sb, client: ST.client, plan: ST.PLAN }));
+        if (ST.mode !== "entrenador") main.appendChild(window.EYLAviso.clientCard({ sb: api.sb, client: ST.client, plan: ST.PLAN, flash: flash, coachName: CFG.ENTRENADOR }));
         if (ST.mode !== "entrenador" && !ST.readOnly && window.EYLTecnica && window.EYLTecnica.consentCard) main.appendChild(window.EYLTecnica.consentCard({ sb: api.sb, client: ST.client, flash: flash, coachName: CFG.ENTRENADOR }));
       }
       if (!ST.editing && list.length && !d.libre && UI.d < 100) { var gc = goalCard(d); if (gc) main.appendChild(gc); main.appendChild(briefCard(d)); }
@@ -865,7 +866,7 @@
     c.appendChild(body);
     if (ex.nota) body.appendChild(el("p", { class: "note", text: ex.nota }));
     if (window.EYLHoy) { var como = window.EYLHoy.block(ex, ST.clientId); if (como) body.appendChild(como); }
-    if (window.EYLTecnica && api.sb && !ST.editing) { var tq = window.EYLTecnica.block({ sb: api.sb, client: ST.client, plan: ST.PLAN, ex: ex, coach: ST.mode === "entrenador", coachName: CFG.ENTRENADOR, flash: flash,
+    if (window.EYLTecnica && api.sb && !ST.editing) { var tq = window.EYLTecnica.block({ sb: api.sb, client: ST.client, plan: ST.PLAN, ex: ex, coach: ST.mode === "entrenador", readOnly: ST.readOnly, coachName: CFG.ENTRENADOR, flash: flash,
       save: function () { return api.savePlan(ST.clientId, ST.PLAN); }, rerender: render }); if (tq) body.appendChild(tq); }
     if (ex.link) body.appendChild(el("a", { class: "vid", href: ex.link, target: "_blank", rel: "noopener", text: "Ver vídeo del ejercicio" }));
     ex.series.forEach(function (s, si) {

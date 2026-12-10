@@ -54,3 +54,11 @@ body.tq-lock{overflow:hidden}
 .tq-mini.tq-nocons{color:var(--muted);border-color:var(--line)}
 .tq-cons p{margin:0 0 8px}
 .tq-cons .meta{font-size:13px}
+.tq-mini{position:relative;overflow:hidden}
+.tq-mini.tq-busy{opacity:.7;pointer-events:none}
+.tq-pend{margin:8px 0 0;font-size:14px;color:var(--warn)}
+.tq-env{margin:8px 0 12px;padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));background:color-mix(in srgb,var(--warn) 8%,var(--surface))}
+.tq-env .tq-kick{color:var(--warn)}
+.tq-plist{margin:0 0 8px;padding-left:18px}
+.tq-plist li{margin:2px 0}
+.tq-hint2{margin:4px 0 8px;font-size:13px;color:var(--muted)}

@@ -40,6 +40,81 @@
       return sb.from("nutri_cliente").upsert({ cliente_id: id, data: d }).then(function (r) { if (r.error) throw r.error; CONS[id] = Promise.resolve(d.consTecnica); });
     });
   }
+  // ---------- vídeos y fotos que envía el cliente (nutri_cliente.data.envTecnica) ----------
+  var MAXMB = 50, MAXSEG = 10, ENV = {};
+  function envios(sb, id) { if (!ENV[id]) { ENV[id] = readNC(sb, id).then(function (d) { return d.envTecnica || []; }); ENV[id].catch(function () { delete ENV[id]; }); } return ENV[id]; }
+  function editEnv(sb, id, fn) { // lee, cambia y guarda sin pisar otros datos
+    return readNC(sb, id).then(function (d) {
+      d = Object.assign({}, d); var L = (d.envTecnica || []).slice(); fn(L); d.envTecnica = L;
+      return sb.from("nutri_cliente").upsert({ cliente_id: id, data: d }).then(function (r) { if (r.error) throw r.error; ENV[id] = Promise.resolve(L); return L; });
+    });
+  }
+  function dur(f) { // duración del vídeo en segundos (0 si no se puede leer: entonces se deja pasar)
+    return new Promise(function (res) {
+      var u = URL.createObjectURL(f), v = document.createElement("video"), done = false;
+      function end(x) { if (done) return; done = true; URL.revokeObjectURL(u); res(x); }
+      v.preload = "metadata"; v.muted = true;
+      v.onloadedmetadata = function () { end(isFinite(v.duration) ? v.duration : 0); };
+      v.onerror = function () { end(0); }; setTimeout(function () { end(0); }, 8000);
+      v.src = u;
+    });
+  }
+  function pend(L, exId) { return L.filter(function (e) { return e.estado === "pendiente" && (!exId || e.ex === exId); }); }
+  function sendBtn(o) {
+    var wrap = h("div", { class: "tq-sendwrap" });
+    var coach = o.coachName || "tu entrenador";
+    Promise.all([consent(o.sb, o.client.id), envios(o.sb, o.client.id)]).then(function (r) {
+      var c = r[0], P = pend(r[1], o.ex.id);
+      if (c && c.ok === false) return;
+      P.forEach(function (e) { wrap.appendChild(h("p", { class: "tq-pend", text: "⏳ " + (e.tipo === "foto" ? "Foto" : "Vídeo") + " enviado el " + fmt(e.fecha) + ". " + coach + " lo revisará y lo verás aquí." })); });
+      var inp = h("input", { type: "file", accept: "video/*,image/*", class: "tq-file" });
+      var b = h("label", { class: "btn ghost small tq-mini" }, [P.length ? "📤 Enviar otro vídeo o foto" : "📤 Enviar vídeo o foto a " + coach, inp]);
+      if (!c) { inp.disabled = true; b.addEventListener("click", function () { if (o.flash) o.flash("Primero acepta el permiso de «Revisión de tu técnica», arriba en Entreno."); }); }
+      inp.onchange = function () {
+        var f = inp.files && inp.files[0]; if (!f) return;
+        if (f.size > MAXMB * 1048576) { if (o.flash) o.flash("Pesa demasiado (" + Math.round(f.size / 1048576) + " MB; máximo " + MAXMB + "). Recórtalo a " + MAXSEG + " segundos o grábalo en 1080p."); inp.value = ""; return; }
+        var isFoto = /^image\//.test(f.type);
+        (isFoto ? Promise.resolve(0) : dur(f)).then(function (sec) {
+          if (sec > MAXSEG + 0.5) { if (o.flash) o.flash("El vídeo dura " + Math.round(sec) + " s y el máximo es " + MAXSEG + ". Recórtalo en Fotos (Editar) y vuelve a enviarlo."); inp.value = ""; return; }
+          send(f);
+        });
+      };
+      function send(f) {
+        var nota = window.prompt("¿Qué quieres que mire " + coach + "? (opcional)") || "";
+        var foto = /^image\//.test(f.type), ext = ((f.name.match(/\.([a-z0-9]+)$/i) || [])[1] || (foto ? "jpg" : "mp4")).toLowerCase();
+        var id = Date.now().toString(36), path = o.client.id + "/tecnica/envios/" + id + "." + ext;
+        b.classList.add("tq-busy"); b.firstChild.textContent = "Subiendo… no cierres la app";
+        o.sb.storage.from("nutri").upload(path, f, { upsert: true, contentType: f.type || (foto ? "image/jpeg" : "video/mp4") }).then(function (r) {
+          if (r && r.error) throw r.error;
+          return editEnv(o.sb, o.client.id, function (L) { L.push({ id: id, ex: o.ex.id, n: o.ex.n, fecha: iso(), p: path, tipo: foto ? "foto" : "video", nota: nota.trim(), estado: "pendiente" }); });
+        }).then(function () { if (o.flash) o.flash("Enviado. " + coach + " lo revisará y lo verás en este ejercicio."); if (o.rerender) o.rerender(); },
+          function () { b.classList.remove("tq-busy"); b.firstChild.textContent = "📤 Enviar vídeo o foto a " + coach; inp.value = ""; if (o.flash) o.flash("No se ha enviado. Revisa la conexión y vuelve a probar."); });
+      }
+      wrap.appendChild(b);
+      wrap.appendChild(h("p", { class: "tq-hint2", text: "Vídeos de " + MAXSEG + " segundos como máximo, grabados de lado y con el cuerpo entero a la vista." }));
+    }, function () {});
+    return wrap;
+  }
+  function dayOf(plan, exId) {
+    var W = (plan && plan.semanas) || [];
+    for (var i = W.length - 1; i >= 0; i--) { var D = W[i].dias || []; for (var j = 0; j < D.length; j++) if ((D[j].ej || []).some(function (e) { return e.id === exId; })) return String(D[j].nombre || "").replace(/ · descarga$/i, ""); }
+    return "";
+  }
+  function pendingCard(o) { // entrenador: resumen arriba de lo que tiene por revisar
+    var box = h("section", { class: "card tq-cons", hidden: true });
+    if (!o.sb || !o.client) return box;
+    envios(o.sb, o.client.id).then(function (L) {
+      var P = pend(L); if (!P.length) return;
+      box.appendChild(h("p", { class: "tkick", text: "📥 Técnica por revisar (" + P.length + ")" }));
+      box.appendChild(h("ul", { class: "tq-plist" }, P.map(function (e) {
+        var d = dayOf(o.plan, e.ex);
+        return h("li", { text: (e.tipo === "foto" ? "Foto" : "Vídeo") + " de " + (e.n || "un ejercicio") + (d ? " (" + d + ")" : "") + " · " + fmt(e.fecha) + (e.nota ? " · «" + e.nota + "»" : "") });
+      })));
+      box.appendChild(h("p", { class: "meta", text: "Ábrelo desde ese ejercicio: «Analizar este vídeo». Al guardar la revisión, el vídeo original se borra y solo quedan tus fotogramas." }));
+      box.hidden = false;
+    }, function () {});
+    return box;
+  }
   function consentCard(o) {
     var box = h("section", { class: "card tq-cons", hidden: true });
     if (!o.sb || !o.client) return box;
@@ -100,13 +175,12 @@
     if (!o.ex || o.ex.extra || !o.sb) return null;
     var L = list(o.plan, o.ex);
     if (!o.coach) {
-      if (!L.length) return null;
       var older = L.slice(1);
-      return h("section", { class: "tq-block" }, [
+      return h("div", {}, [L.length ? h("section", { class: "tq-block" }, [
         h("p", { class: "tq-kick", text: "📹 Tu técnica · revisada por " + (o.coachName || "tu entrenador") }),
         analysisView(L[0], o.sb),
         older.length ? h("details", { class: "tq-old" }, [h("summary", { text: "Revisiones anteriores (" + older.length + ")" })].concat(older.map(function (a) { return analysisView(a, o.sb); }))) : null
-      ]);
+      ]) : null, o.readOnly ? null : sendBtn(o)]);
     }
     var who = o.client.nombre || "tu cliente";
     function gate(btn, label) {
@@ -117,8 +191,24 @@
       consent(o.sb, o.client.id).then(function (c) { if (!(c && c.ok)) { btn.textContent = label + (c ? " · sin permiso" : " · falta su permiso"); btn.classList.add("tq-nocons"); } }, function () {});
       return btn;
     }
-    if (!L.length) return gate(h("button", { class: "btn ghost small tq-mini", type: "button", text: "🎥 Analizar técnica (vídeo o foto)" }), "🎥 Analizar técnica");
-    var box = h("section", { class: "tq-block coach" }, [h("p", { class: "tq-kick", text: "🎥 Técnica de " + (o.client.nombre || "tu cliente") })]);
+    var inbox = h("div", { class: "tq-inbox" });
+    envios(o.sb, o.client.id).then(function (EL) {
+      pend(EL, o.ex.id).forEach(function (e) {
+        var go = h("button", { class: "btn primary small", type: "button", text: e.tipo === "foto" ? "Analizar esta foto" : "Analizar este vídeo", onclick: function () { editor(o, e); } });
+        var no = h("button", { class: "btn ghost small", type: "button", text: "Descartar" });
+        no.onclick = function () {
+          if (!window.confirm("¿Descartar lo que te ha enviado? Se borra sin revisarlo.")) return;
+          editEnv(o.sb, o.client.id, function (L2) { L2.forEach(function (x) { if (x.id === e.id) { x.estado = "descartado"; x.cerrado = iso(); } }); })
+            .then(function () { o.sb.storage.from("nutri").remove([e.p]).then(function () {}, function () {}); if (o.flash) o.flash("Descartado"); o.rerender(); }, function () { if (o.flash) o.flash("No se ha guardado. Revisa la conexión."); });
+        };
+        inbox.appendChild(h("div", { class: "tq-env" }, [
+          h("p", { class: "tq-kick", text: "📥 " + who + " te ha enviado " + (e.tipo === "foto" ? "una foto" : "un vídeo") + " · " + fmt(e.fecha) }),
+          e.nota ? h("p", { class: "tq-nota", text: "«" + e.nota + "»" }) : null,
+          h("div", { class: "avisobtns" }, [go, no])]));
+      });
+    }, function () {});
+    if (!L.length) return h("div", {}, [inbox, gate(h("button", { class: "btn ghost small tq-mini", type: "button", text: "🎥 Analizar técnica (vídeo o foto)" }), "🎥 Analizar técnica")]);
+    var box = h("section", { class: "tq-block coach" }, [inbox, h("p", { class: "tq-kick", text: "🎥 Técnica de " + (o.client.nombre || "tu cliente") })]);
     L.forEach(function (a, i) {
       var del = h("button", { class: "btn ghost small", type: "button", text: "Quitar" });
       del.onclick = function () {
@@ -229,7 +319,7 @@
   }
 
   // ---------- editor del entrenador ----------
-  function editor(o) {
+  function editor(o, env) {
     var frames = [], cur = -1, tool = "flecha", color = "rojo", temp = null, url = null;
     var ov = h("div", { class: "tq-ov", role: "dialog", "aria-modal": "true", "aria-label": "Analizar técnica" });
     var sheet = h("div", { class: "tq-sheet" }); ov.appendChild(sheet);
@@ -250,8 +340,8 @@
     srcBox.appendChild(h("label", { class: "btn ghost wide tq-pick" }, ["📁 Elegir vídeo o foto", file]));
     srcBox.appendChild(h("p", { class: "meta", text: "Mejor grabado de lado y con el cuerpo entero a la vista. Los ángulos son aproximados (la cámara ve en 2D)." }));
     var media = h("div", { class: "tq-media" }); srcBox.appendChild(media);
-    file.onchange = function () {
-      var f = file.files && file.files[0]; if (!f) return;
+    file.onchange = function () { var f = file.files && file.files[0]; if (f) loadFile(f); };
+    function loadFile(f) {
       if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(f); media.innerHTML = "";
       if (/^image\//.test(f.type) || /\.(jpe?g|png|heic|webp)$/i.test(f.name)) {
         var im = new Image(); im.onload = function () { addFrame(grab(im, im.naturalWidth, im.naturalHeight)); }; im.onerror = function () { media.appendChild(h("p", { class: "tq-err", text: "No se puede abrir esta foto." })); }; im.src = url;
@@ -277,7 +367,19 @@
         rg,
         h("button", { class: "btn ghost small", type: "button", text: "▶", "aria-label": "Fotograma siguiente", onclick: function () { seek(v.currentTime + 1 / 30); } })]));
       media.appendChild(h("div", { class: "tq-row" }, [tl, h("button", { class: "btn ghost small", type: "button", text: "▶ Reproducir", onclick: function () { v.paused ? v.play() : v.pause(); } }), cap]));
-    };
+    }
+    if (env) {
+      srcBox.querySelector(".tq-pick").hidden = true;
+      var st0 = h("p", { class: "meta", text: "Cargando lo que te ha enviado…" }); srcBox.insertBefore(st0, media);
+      if (env.nota) srcBox.insertBefore(h("p", { class: "tq-nota", text: "Te pregunta: «" + env.nota + "»" }), st0);
+      o.sb.storage.from("nutri").createSignedUrl(env.p, 3600).then(function (r) {
+        if (!r || !r.data || !r.data.signedUrl) throw new Error("sin enlace");
+        return fetch(r.data.signedUrl).then(function (x) { if (!x.ok) throw new Error("descarga"); return x.blob(); });
+      }).then(function (b) {
+        st0.remove(); var ext = (env.p.match(/\.([a-z0-9]+)$/i) || [])[1] || "";
+        loadFile(new File([b], "envio." + ext, { type: b.type || (env.tipo === "foto" ? "image/jpeg" : "video/mp4") }));
+      }, function () { st0.textContent = "No se ha podido descargar. Revisa la conexión."; });
+    }
 
     // 2. fotogramas
     function addFrame(base) {
@@ -375,6 +477,11 @@
         var L = o.plan.tecnica[o.ex.id] = o.plan.tecnica[o.ex.id] || [];
         L.unshift({ id: aid, fecha: iso(), n: o.ex.n, nota: nota.value.trim(), fotos: fotos });
         return o.save();
+      }).then(function () {
+        if (!env) return;
+        // el original del cliente se borra: solo quedan los fotogramas dibujados
+        return editEnv(o.sb, o.client.id, function (L2) { L2.forEach(function (x) { if (x.id === env.id) { x.estado = "revisado"; x.rev = aid; x.cerrado = iso(); } }); })
+          .then(function () { return o.sb.storage.from("nutri").remove([env.p]).then(function () {}, function () {}); }, function () {});
       }).then(function () { close(); if (o.flash) o.flash("Revisión guardada. El cliente ya la ve en el ejercicio."); o.rerender(); },
         function () { saveBtn.disabled = false; saveBtn.textContent = "Guardar y enviar al cliente"; if (o.flash) o.flash("No se ha guardado. Revisa la conexión."); });
     };
@@ -382,5 +489,5 @@
     document.body.appendChild(ov); document.body.classList.add("tq-lock");
   }
 
-  window.EYLTecnica = { block: block, tag: tag, consentCard: consentCard };
+  window.EYLTecnica = { block: block, tag: tag, consentCard: consentCard, pendingCard: pendingCard };
 })();
