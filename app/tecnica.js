@@ -26,6 +26,43 @@
     (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
     return e;
   }
+  // ---------- permiso del cliente (nutri_cliente.data.consTecnica = {ok, fecha, version}) ----------
+  var CONS = {};
+  function readNC(sb, id) {
+    return sb.from("nutri_cliente").select("data").eq("cliente_id", id).maybeSingle().then(function (r) {
+      if (r.error) throw r.error; return r.data && r.data.data ? r.data.data : {};
+    });
+  }
+  function consent(sb, id) { if (!CONS[id]) { CONS[id] = readNC(sb, id).then(function (d) { return d.consTecnica || null; }); CONS[id].catch(function () { delete CONS[id]; }); } return CONS[id]; }
+  function saveConsent(sb, id, ok) {
+    return readNC(sb, id).then(function (d) {
+      d = Object.assign({}, d); d.consTecnica = { ok: ok, fecha: iso(), version: 1 };
+      return sb.from("nutri_cliente").upsert({ cliente_id: id, data: d }).then(function (r) { if (r.error) throw r.error; CONS[id] = Promise.resolve(d.consTecnica); });
+    });
+  }
+  function consentCard(o) {
+    var box = h("section", { class: "card tq-cons", hidden: true });
+    if (!o.sb || !o.client) return box;
+    var coach = o.coachName || "tu entrenador";
+    consent(o.sb, o.client.id).then(function (c) {
+      if (c) return;
+      function answer(ok, b) {
+        b.disabled = true;
+        saveConsent(o.sb, o.client.id, ok).then(function () {
+          box.hidden = true; if (o.flash) o.flash(ok ? "Gracias. Ya puede revisar tu técnica." : "Hecho. Si cambias de idea, díselo a " + coach + ".");
+        }, function () { b.disabled = false; if (o.flash) o.flash("No se ha guardado. Revisa la conexión."); });
+      }
+      var yes = h("button", { class: "btn primary", type: "button", text: "Acepto" }), no = h("button", { class: "btn ghost", type: "button", text: "No, gracias" });
+      yes.onclick = function () { answer(true, yes); }; no.onclick = function () { answer(false, no); };
+      box.appendChild(h("p", { class: "tkick", text: "📹 Revisión de tu técnica" }));
+      box.appendChild(h("p", { text: "Si le mandas a " + coach + " fotos o vídeos haciendo los ejercicios, puede analizarlos y dejarte en cada ejercicio los fotogramas marcados con sus correcciones. Para eso necesita tu permiso." }));
+      box.appendChild(h("p", { class: "meta", text: "Acepto que " + coach + " (Entrena Your Life) use las fotos y vídeos de mis ejercicios que yo le envíe para analizar mi técnica. Solo se guardan los fotogramas que él marque, en una carpeta privada que solo vemos él y yo; no se publican ni se comparten. Puedo retirar el permiso cuando quiera pidiéndoselo, y se borran." }));
+      box.appendChild(h("div", { class: "avisobtns" }, [yes, no]));
+      box.hidden = false;
+    }, function () {});
+    return box;
+  }
+
   function list(plan, ex) { return (plan && plan.tecnica && ex && plan.tecnica[ex.id]) || []; }
 
   // ---------- imágenes privadas (enlaces firmados que caducan) ----------
@@ -71,7 +108,16 @@
         older.length ? h("details", { class: "tq-old" }, [h("summary", { text: "Revisiones anteriores (" + older.length + ")" })].concat(older.map(function (a) { return analysisView(a, o.sb); }))) : null
       ]);
     }
-    if (!L.length) return h("button", { class: "btn ghost small tq-mini", type: "button", text: "🎥 Analizar técnica (vídeo o foto)", onclick: function () { editor(o); } });
+    var who = o.client.nombre || "tu cliente";
+    function gate(btn, label) {
+      btn.onclick = function () { btn.disabled = true; consent(o.sb, o.client.id).then(function (c) { btn.disabled = false;
+        if (c && c.ok) editor(o);
+        else if (o.flash) o.flash(c ? who + " no ha dado permiso para analizar fotos y vídeos de su técnica." : who + " todavía no ha aceptado el permiso de fotos y vídeos de técnica. Le sale en Entreno al entrar en la app."); },
+        function () { btn.disabled = false; if (o.flash) o.flash("No se ha podido comprobar el permiso. Revisa la conexión."); }); };
+      consent(o.sb, o.client.id).then(function (c) { if (!(c && c.ok)) { btn.textContent = label + (c ? " · sin permiso" : " · falta su permiso"); btn.classList.add("tq-nocons"); } }, function () {});
+      return btn;
+    }
+    if (!L.length) return gate(h("button", { class: "btn ghost small tq-mini", type: "button", text: "🎥 Analizar técnica (vídeo o foto)" }), "🎥 Analizar técnica");
     var box = h("section", { class: "tq-block coach" }, [h("p", { class: "tq-kick", text: "🎥 Técnica de " + (o.client.nombre || "tu cliente") })]);
     L.forEach(function (a, i) {
       var del = h("button", { class: "btn ghost small", type: "button", text: "Quitar" });
@@ -86,7 +132,7 @@
       };
       var v = analysisView(a, o.sb); v.appendChild(del); box.appendChild(v);
     });
-    box.appendChild(h("button", { class: "btn ghost wide", type: "button", text: "🎥 Nueva revisión de técnica", onclick: function () { editor(o); } }));
+    box.appendChild(gate(h("button", { class: "btn ghost wide", type: "button", text: "🎥 Nueva revisión de técnica" }), "🎥 Nueva revisión"));
     return box;
   }
   function tag(plan, ex) {
@@ -336,5 +382,5 @@
     document.body.appendChild(ov); document.body.classList.add("tq-lock");
   }
 
-  window.EYLTecnica = { block: block, tag: tag };
+  window.EYLTecnica = { block: block, tag: tag, consentCard: consentCard };
 })();

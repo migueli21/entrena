@@ -504,6 +504,7 @@
         if (ST.mode === "entrenador" && !ST.coachWrite) main.appendChild(window.EYLAviso.coachCard({ sb: api.sb, client: ST.client, plan: ST.PLAN, flash: flash,
           save: function () { return api.savePlan(ST.clientId, ST.PLAN); }, rerender: render }));
         else if (ST.mode !== "entrenador") main.appendChild(window.EYLAviso.clientCard({ sb: api.sb, client: ST.client, plan: ST.PLAN, flash: flash, coachName: CFG.ENTRENADOR }));
+        if (ST.mode !== "entrenador" && !ST.readOnly && window.EYLTecnica && window.EYLTecnica.consentCard) main.appendChild(window.EYLTecnica.consentCard({ sb: api.sb, client: ST.client, flash: flash, coachName: CFG.ENTRENADOR }));
       }
       if (!ST.editing && list.length && !d.libre && UI.d < 100) { var gc = goalCard(d); if (gc) main.appendChild(gc); main.appendChild(briefCard(d)); }
       if (!ST.editing && ST.mode !== "entrenador" && !ST.readOnly && window.EYLHoy && api.sb) main.appendChild(window.EYLHoy.card({ sb: api.sb, client: ST.client, flash: flash,
