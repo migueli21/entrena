@@ -1,0 +1,340 @@
+/* ENTRENA YOUR LIFE · Análisis de técnica.
+   El entrenador sube el vídeo o la foto que le manda el cliente, elige hasta 4 fotogramas, la app detecta el esqueleto
+   (MediaPipe, en el propio navegador: el vídeo no sale del dispositivo) y marca ángulos; él añade flechas, líneas,
+   ángulos y textos, y una nota. Se guardan solo los fotogramas ya dibujados (JPEG) en la carpeta privada del cliente
+   (storage «nutri», <cliente>/tecnica/…) y la lista en planes.data.tecnica[idEjercicio] = [{id, fecha, n, nota, fotos:[{p, t}]}].
+   El cliente lo ve dentro del ejercicio, en «Tu técnica». */
+(function () {
+  "use strict";
+  var MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+  var MODEL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task";
+  var MAXF = 4, MAXPX = 1280;
+  var COL = { rojo: "#ff5252", verde: "#00e676", amarillo: "#ffd740" };
+  var URLS = {};
+
+  function iso() { var d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); }
+  function fmt(s) { try { return new Date(s + "T12:00:00").toLocaleDateString("es-ES", { day: "numeric", month: "long" }); } catch (e) { return s; } }
+  function h(tag, attrs, kids) {
+    var e = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (a) {
+      var v = attrs[a];
+      if (a === "text") e.textContent = v;
+      else if (a === "class") e.className = v;
+      else if (a.slice(0, 2) === "on") e.addEventListener(a.slice(2), v);
+      else if (v !== null && v !== undefined && v !== false) e.setAttribute(a, v === true ? "" : v);
+    });
+    (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+    return e;
+  }
+  function list(plan, ex) { return (plan && plan.tecnica && ex && plan.tecnica[ex.id]) || []; }
+
+  // ---------- imágenes privadas (enlaces firmados que caducan) ----------
+  function hydrate(sb, root) {
+    var imgs = Array.prototype.slice.call(root.querySelectorAll("img[data-path]"));
+    var need = imgs.map(function (i) { return i.getAttribute("data-path"); }).filter(function (p, k, a) { return !URLS[p] && a.indexOf(p) === k; });
+    var go = need.length ? sb.storage.from("nutri").createSignedUrls(need, 3600).then(function (r) {
+      (r.data || []).forEach(function (x) { if (x.signedUrl) URLS[x.path] = x.signedUrl; });
+    }, function () {}) : Promise.resolve();
+    go.then(function () { imgs.forEach(function (i) { var u = URLS[i.getAttribute("data-path")]; if (u) i.src = u; }); });
+  }
+  function zoom(src, cap) {
+    var ov = h("div", { class: "tq-zoom", role: "dialog", "aria-modal": "true", "aria-label": "Foto de tu técnica" }, [
+      h("img", { src: src, alt: cap || "Foto de tu técnica" }), cap ? h("p", { text: cap }) : null,
+      h("button", { class: "btn primary wide", type: "button", text: "Cerrar" })]);
+    function close() { if (ov.parentNode) ov.parentNode.removeChild(ov); }
+    ov.addEventListener("click", function (e) { if (e.target === ov || e.target.tagName === "BUTTON") close(); });
+    document.body.appendChild(ov);
+  }
+  function analysisView(a, sb) {
+    var box = h("div", { class: "tq-an" }, [
+      h("p", { class: "tq-date", text: "Revisado el " + fmt(a.fecha) }),
+      a.nota ? h("p", { class: "tq-nota", text: a.nota }) : null,
+      h("div", { class: "tq-fotos" }, (a.fotos || []).map(function (f, i) {
+        var im = h("img", { "data-path": f.p, alt: f.t || ("Fotograma " + (i + 1)) });
+        return h("figure", { onclick: function () { if (im.src) zoom(im.src, f.t); } }, [im, f.t ? h("figcaption", { text: f.t }) : null]);
+      }))
+    ]);
+    hydrate(sb, box);
+    return box;
+  }
+
+  // ---------- bloque dentro del ejercicio ----------
+  function block(o) {
+    if (!o.ex || o.ex.extra || !o.sb) return null;
+    var L = list(o.plan, o.ex);
+    if (!o.coach) {
+      if (!L.length) return null;
+      var older = L.slice(1);
+      return h("section", { class: "tq-block" }, [
+        h("p", { class: "tq-kick", text: "📹 Tu técnica · revisada por " + (o.coachName || "tu entrenador") }),
+        analysisView(L[0], o.sb),
+        older.length ? h("details", { class: "tq-old" }, [h("summary", { text: "Revisiones anteriores (" + older.length + ")" })].concat(older.map(function (a) { return analysisView(a, o.sb); }))) : null
+      ]);
+    }
+    if (!L.length) return h("button", { class: "btn ghost small tq-mini", type: "button", text: "🎥 Analizar técnica (vídeo o foto)", onclick: function () { editor(o); } });
+    var box = h("section", { class: "tq-block coach" }, [h("p", { class: "tq-kick", text: "🎥 Técnica de " + (o.client.nombre || "tu cliente") })]);
+    L.forEach(function (a, i) {
+      var del = h("button", { class: "btn ghost small", type: "button", text: "Quitar" });
+      del.onclick = function () {
+        if (!window.confirm("¿Quitar esta revisión? El cliente dejará de verla y se borran sus fotos.")) return;
+        var paths = (a.fotos || []).map(function (f) { return f.p; });
+        L.splice(i, 1); if (!L.length) delete o.plan.tecnica[o.ex.id];
+        o.save().then(function () {
+          o.sb.storage.from("nutri").remove(paths).then(function () {}, function () {});
+          if (o.flash) o.flash("Revisión quitada"); o.rerender();
+        }, function () { if (o.flash) o.flash("No se ha guardado. Revisa la conexión."); o.rerender(); });
+      };
+      var v = analysisView(a, o.sb); v.appendChild(del); box.appendChild(v);
+    });
+    box.appendChild(h("button", { class: "btn ghost wide", type: "button", text: "🎥 Nueva revisión de técnica", onclick: function () { editor(o); } }));
+    return box;
+  }
+  function tag(plan, ex) {
+    var L = list(plan, ex); if (!L.length) return null;
+    return h("span", { class: "tq-tag", text: "📹 Técnica revisada" });
+  }
+
+  // ---------- esqueleto (MediaPipe) ----------
+  var PM = null;
+  function loadPose() {
+    if (PM) return PM;
+    PM = import(MP + "/vision_bundle.mjs").then(function (v) {
+      return v.FilesetResolver.forVisionTasks(MP + "/wasm").then(function (fs) {
+        return v.PoseLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: MODEL, delegate: "CPU" }, runningMode: "IMAGE", numPoses: 1 });
+      });
+    });
+    PM.catch(function () { PM = null; });
+    return PM;
+  }
+  var SIDE = { L: { sh: 11, el: 13, wr: 15, hip: 23, kn: 25, an: 27, he: 29, ft: 31, ear: 7 }, R: { sh: 12, el: 14, wr: 16, hip: 24, kn: 26, an: 28, he: 30, ft: 32, ear: 8 } };
+  function vis(lm, i) { return lm[i] ? (lm[i].visibility === undefined ? 1 : lm[i].visibility) : 0; }
+  function bestSide(lm) {
+    function s(k) { var S = SIDE[k]; return [S.sh, S.el, S.wr, S.hip, S.kn, S.an].reduce(function (a, i) { return a + vis(lm, i); }, 0); }
+    return s("L") >= s("R") ? "L" : "R";
+  }
+  function ang(a, b, c) { // ángulo en b, en grados
+    var v1x = a.x - b.x, v1y = a.y - b.y, v2x = c.x - b.x, v2y = c.y - b.y;
+    var d = Math.acos(Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y) || 1))));
+    return Math.round(d * 180 / Math.PI);
+  }
+  function poseAngles(F) {
+    var lm = F.pose, S = SIDE[F.side], W = F.base.width, H = F.base.height, out = [];
+    function P(i) { return { x: lm[i].x * W, y: lm[i].y * H }; }
+    function ok(arr) { return arr.every(function (i) { return vis(lm, i) > 0.5; }); }
+    if (ok([S.hip, S.kn, S.an])) out.push({ at: P(S.kn), t: "Rodilla " + ang(P(S.hip), P(S.kn), P(S.an)) + "°" });
+    if (ok([S.sh, S.hip, S.kn])) out.push({ at: P(S.hip), t: "Cadera " + ang(P(S.sh), P(S.hip), P(S.kn)) + "°" });
+    if (ok([S.sh, S.el, S.wr])) out.push({ at: P(S.el), t: "Codo " + ang(P(S.sh), P(S.el), P(S.wr)) + "°" });
+    if (ok([S.sh, S.hip])) { var sh = P(S.sh), hp = P(S.hip); out.push({ at: { x: (sh.x + hp.x) / 2, y: (sh.y + hp.y) / 2 }, t: "Tronco " + ang(sh, hp, { x: hp.x, y: hp.y - 100 }) + "° de la vertical" }); }
+    if (ok([S.kn, S.an])) { var kn = P(S.kn), an = P(S.an); out.push({ at: { x: (kn.x + an.x) / 2, y: (kn.y + an.y) / 2 }, t: "Tibia " + ang(kn, an, { x: an.x, y: an.y - 100 }) + "°" }); }
+    return out;
+  }
+
+  // ---------- dibujo ----------
+  function lw(W) { return Math.max(3, Math.round(W / 220)); }
+  function label(ctx, W, x, y, t, color) {
+    var fs = Math.max(14, Math.round(W / 30)); ctx.font = "700 " + fs + "px system-ui,-apple-system,Arial,sans-serif";
+    var w = ctx.measureText(t).width, pad = fs * 0.3;
+    x = Math.min(Math.max(x, 2), W - w - pad * 2 - 2);
+    ctx.fillStyle = "rgba(0,0,0,.72)"; ctx.fillRect(x, y - fs - pad, w + pad * 2, fs + pad * 2);
+    ctx.fillStyle = color || "#fff"; ctx.fillText(t, x + pad, y);
+  }
+  function arrowHead(ctx, a, b, s) {
+    var an = Math.atan2(b.y - a.y, b.x - a.x);
+    ctx.beginPath(); ctx.moveTo(b.x, b.y);
+    ctx.lineTo(b.x - s * Math.cos(an - 0.45), b.y - s * Math.sin(an - 0.45));
+    ctx.lineTo(b.x - s * Math.cos(an + 0.45), b.y - s * Math.sin(an + 0.45));
+    ctx.closePath(); ctx.fill();
+  }
+  function shape(ctx, W, d) {
+    var c = COL[d.c] || d.c, w = lw(W); ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = w; ctx.lineCap = "round";
+    var p = d.p;
+    if ((d.k === "flecha" || d.k === "linea") && p.length > 1) {
+      ctx.beginPath(); ctx.moveTo(p[0].x, p[0].y); ctx.lineTo(p[1].x, p[1].y); ctx.stroke();
+      if (d.k === "flecha") arrowHead(ctx, p[0], p[1], w * 5);
+    } else if (d.k === "angulo") {
+      ctx.beginPath(); ctx.moveTo(p[0].x, p[0].y); if (p[1]) ctx.lineTo(p[1].x, p[1].y); if (p[2]) ctx.lineTo(p[2].x, p[2].y); ctx.stroke();
+      p.forEach(function (q) { ctx.beginPath(); ctx.arc(q.x, q.y, w * 1.4, 0, 7); ctx.fill(); });
+      if (p.length === 3) label(ctx, W, p[1].x + w * 3, p[1].y - w * 3, ang(p[0], p[1], p[2]) + "°", c);
+    } else if (d.k === "texto") label(ctx, W, p[0].x, p[0].y, d.t, c);
+  }
+  function paint(F, cv, temp) {
+    var ctx = cv.getContext("2d"), W = cv.width, H = cv.height;
+    ctx.drawImage(F.base, 0, 0, W, H);
+    if (F.pose && F.showPose) {
+      var lm = F.pose, S = SIDE[F.side], O = SIDE[F.side === "L" ? "R" : "L"], w = lw(W);
+      function P(i) { return { x: lm[i].x * W, y: lm[i].y * H }; }
+      function seg(sd, pairs, color, width) {
+        ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = "round";
+        pairs.forEach(function (pr) { if (vis(lm, sd[pr[0]]) > 0.4 && vis(lm, sd[pr[1]]) > 0.4) { var a = P(sd[pr[0]]), b = P(sd[pr[1]]); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); } });
+      }
+      var pairs = [["ear", "sh"], ["sh", "el"], ["el", "wr"], ["sh", "hip"], ["hip", "kn"], ["kn", "an"], ["an", "he"], ["he", "ft"], ["an", "ft"]];
+      seg(O, pairs, "rgba(255,255,255,.35)", Math.max(2, w * 0.6));
+      seg(S, pairs, "#40c4ff", w);
+      ctx.fillStyle = "#fff";
+      Object.keys(S).forEach(function (k) { if (vis(lm, S[k]) > 0.4) { var q = P(S[k]); ctx.beginPath(); ctx.arc(q.x, q.y, w * 1.3, 0, 7); ctx.fill(); } });
+      if (F.showAng) poseAngles(F).forEach(function (a) { label(ctx, W, a.at.x + w * 3, a.at.y, a.t, "#40c4ff"); });
+    }
+    F.draw.forEach(function (d) { shape(ctx, W, d); });
+    if (temp) shape(ctx, W, temp);
+  }
+  function grab(src, w, h0) {
+    var s = Math.min(1, MAXPX / Math.max(w, h0)), c = document.createElement("canvas");
+    c.width = Math.round(w * s); c.height = Math.round(h0 * s); c.getContext("2d").drawImage(src, 0, 0, c.width, c.height); return c;
+  }
+
+  // ---------- editor del entrenador ----------
+  function editor(o) {
+    var frames = [], cur = -1, tool = "flecha", color = "rojo", temp = null, url = null;
+    var ov = h("div", { class: "tq-ov", role: "dialog", "aria-modal": "true", "aria-label": "Analizar técnica" });
+    var sheet = h("div", { class: "tq-sheet" }); ov.appendChild(sheet);
+    function close() { if (url) URL.revokeObjectURL(url); if (ov.parentNode) ov.parentNode.removeChild(ov); document.body.classList.remove("tq-lock"); }
+    sheet.appendChild(h("div", { class: "tq-top" }, [
+      h("div", {}, [h("p", { class: "bkick", text: "Analizar técnica" }), h("h2", { text: o.ex.n })]),
+      h("button", { class: "tq-x", type: "button", "aria-label": "Cerrar sin guardar", text: "✕", onclick: function () {
+        if (!frames.length || window.confirm("¿Salir sin guardar?")) close(); } })]));
+    var srcBox = h("div", { class: "tq-src" }), thumbs = h("div", { class: "tq-thumbs" }), edit = h("div", { class: "tq-edit", hidden: true });
+    var nota = h("textarea", { rows: "3", placeholder: "Nota para el cliente: qué está bien y qué corregir" });
+    var saveBtn = h("button", { class: "btn primary wide", type: "button", text: "Guardar y enviar al cliente", disabled: true });
+    sheet.appendChild(srcBox); sheet.appendChild(thumbs); sheet.appendChild(edit);
+    sheet.appendChild(h("label", { class: "tq-lab" }, ["Nota", nota]));
+    sheet.appendChild(saveBtn);
+
+    // 1. elegir archivo
+    var file = h("input", { type: "file", accept: "video/*,image/*", class: "tq-file" });
+    srcBox.appendChild(h("label", { class: "btn ghost wide tq-pick" }, ["📁 Elegir vídeo o foto", file]));
+    srcBox.appendChild(h("p", { class: "meta", text: "Mejor grabado de lado y con el cuerpo entero a la vista. Los ángulos son aproximados (la cámara ve en 2D)." }));
+    var media = h("div", { class: "tq-media" }); srcBox.appendChild(media);
+    file.onchange = function () {
+      var f = file.files && file.files[0]; if (!f) return;
+      if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(f); media.innerHTML = "";
+      if (/^image\//.test(f.type) || /\.(jpe?g|png|heic|webp)$/i.test(f.name)) {
+        var im = new Image(); im.onload = function () { addFrame(grab(im, im.naturalWidth, im.naturalHeight)); }; im.onerror = function () { media.appendChild(h("p", { class: "tq-err", text: "No se puede abrir esta foto." })); }; im.src = url;
+        return;
+      }
+      var v = h("video", { src: url, playsinline: true, muted: true, preload: "auto", class: "tq-video" });
+      v.muted = true;
+      var rg = h("input", { type: "range", min: "0", max: "0", step: "0.033", value: "0", "aria-label": "Momento del vídeo" });
+      var tl = h("span", { class: "tq-time", text: "0,0 s" });
+      function seek(t) { v.pause(); v.currentTime = Math.max(0, Math.min(v.duration || 0, t)); }
+      v.addEventListener("loadedmetadata", function () { rg.max = String(v.duration || 0); seek(0.01); });
+      v.addEventListener("timeupdate", function () { rg.value = String(v.currentTime); tl.textContent = v.currentTime.toFixed(1).replace(".", ",") + " s"; });
+      v.addEventListener("error", function () { media.appendChild(h("p", { class: "tq-err", text: "Este navegador no puede abrir el vídeo. Prueba en Safari o pásalo a MP4." })); });
+      rg.oninput = function () { seek(parseFloat(rg.value)); };
+      var cap = h("button", { class: "btn primary", type: "button", text: "📸 Usar este fotograma" });
+      cap.onclick = function () {
+        if (frames.length >= MAXF) { if (o.flash) o.flash("Máximo " + MAXF + " fotogramas"); return; }
+        if (!v.videoWidth) return; addFrame(grab(v, v.videoWidth, v.videoHeight), "");
+      };
+      media.appendChild(v);
+      media.appendChild(h("div", { class: "tq-scrub" }, [
+        h("button", { class: "btn ghost small", type: "button", text: "◀", "aria-label": "Fotograma anterior", onclick: function () { seek(v.currentTime - 1 / 30); } }),
+        rg,
+        h("button", { class: "btn ghost small", type: "button", text: "▶", "aria-label": "Fotograma siguiente", onclick: function () { seek(v.currentTime + 1 / 30); } })]));
+      media.appendChild(h("div", { class: "tq-row" }, [tl, h("button", { class: "btn ghost small", type: "button", text: "▶ Reproducir", onclick: function () { v.paused ? v.play() : v.pause(); } }), cap]));
+    };
+
+    // 2. fotogramas
+    function addFrame(base) {
+      frames.push({ base: base, draw: [], pose: null, side: "L", showPose: true, showAng: true, cap: "" });
+      cur = frames.length - 1; refreshThumbs(); openFrame(); saveBtn.disabled = false;
+      detect(frames[cur]);
+    }
+    function refreshThumbs() {
+      thumbs.innerHTML = "";
+      frames.forEach(function (F, i) {
+        var t = document.createElement("canvas"); t.width = 120; t.height = Math.round(120 * F.base.height / F.base.width); paint(F, t);
+        thumbs.appendChild(h("button", { class: "tq-th" + (i === cur ? " on" : ""), type: "button", "aria-label": "Fotograma " + (i + 1), onclick: function () { cur = i; refreshThumbs(); openFrame(); } }, [t, h("span", { text: String(i + 1) })]));
+      });
+      if (frames.length) thumbs.insertBefore(h("p", { class: "tq-hint", text: "Fotogramas (" + frames.length + " de " + MAXF + ")" }), thumbs.firstChild);
+    }
+    var cv = h("canvas", { class: "tq-cv" }), status = h("p", { class: "meta tq-status" }), capIn = h("input", { type: "text", placeholder: "Qué se ve en este fotograma (opcional)" });
+    capIn.oninput = function () { if (frames[cur]) frames[cur].cap = capIn.value; };
+    function chip(txt, on, fn) { return h("button", { class: "tq-chip" + (on ? " on" : ""), type: "button", text: txt, onclick: fn }); }
+    var bar = h("div", { class: "tq-tools" });
+    function tools() {
+      var F = frames[cur]; bar.innerHTML = "";
+      [["flecha", "↗ Flecha"], ["linea", "／ Línea"], ["angulo", "∠ Ángulo"], ["texto", "T Texto"]].forEach(function (t) {
+        bar.appendChild(chip(t[1], tool === t[0], function () { tool = t[0]; temp = null; tools(); redraw(); }));
+      });
+      Object.keys(COL).forEach(function (k) {
+        var b = chip("", color === k, function () { color = k; tools(); }); b.style.background = COL[k]; b.setAttribute("aria-label", "Color " + k); b.classList.add("tq-col"); bar.appendChild(b);
+      });
+      bar.appendChild(chip("↶ Deshacer", false, function () { temp = null; F.draw.pop(); redraw(); }));
+      bar.appendChild(chip("🦴 Esqueleto", F.pose && F.showPose, function () { if (!F.pose) { detect(F); return; } F.showPose = !F.showPose; tools(); redraw(); }));
+      if (F.pose) {
+        bar.appendChild(chip("° Ángulos", F.showAng, function () { F.showAng = !F.showAng; tools(); redraw(); }));
+        bar.appendChild(chip("⇄ Otro lado", false, function () { F.side = F.side === "L" ? "R" : "L"; redraw(); }));
+      }
+      bar.appendChild(chip("🗑 Quitar fotograma", false, function () {
+        frames.splice(cur, 1); cur = frames.length - 1; refreshThumbs(); saveBtn.disabled = !frames.length;
+        if (cur < 0) { edit.hidden = true; } else openFrame();
+      }));
+    }
+    function redraw() { if (frames[cur]) { paint(frames[cur], cv, temp); refreshThumbs(); } }
+    function openFrame() {
+      var F = frames[cur]; edit.hidden = false; edit.innerHTML = "";
+      cv.width = F.base.width; cv.height = F.base.height; temp = null; cv.style.width = "min(100%, " + (72 * F.base.width / F.base.height).toFixed(2) + "vh)";
+      capIn.value = F.cap; tools();
+      edit.appendChild(bar); edit.appendChild(cv); edit.appendChild(status); edit.appendChild(capIn);
+      status.textContent = F.pose ? "" : F.busy ? "Buscando el esqueleto…" : "";
+      paint(F, cv);
+    }
+    function detect(F) {
+      F.busy = true; if (frames[cur] === F) status.textContent = "Buscando el esqueleto… (la primera vez tarda unos segundos)";
+      loadPose().then(function (pl) {
+        var r = pl.detect(F.base); F.busy = false;
+        var lm = r && r.landmarks && r.landmarks[0];
+        if (!lm) { F.noPose = true; if (frames[cur] === F) status.textContent = "No se ve el cuerpo con claridad: dibuja tú encima."; return; }
+        F.pose = lm; F.side = bestSide(lm);
+        if (frames[cur] === F) { status.textContent = ""; tools(); redraw(); }
+      }, function () { F.busy = false; if (frames[cur] === F) status.textContent = "No se ha podido cargar el detector de esqueleto (¿sin conexión?). Puedes dibujar igual."; });
+    }
+    function pt(e) { var r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height }; }
+    var downAt = null;
+    cv.addEventListener("pointerdown", function (e) {
+      var F = frames[cur]; if (!F) return; e.preventDefault(); var p = pt(e);
+      if (tool === "texto") {
+        var t = window.prompt("Texto para el fotograma"); if (t && t.trim()) { F.draw.push({ k: "texto", c: color, p: [p], t: t.trim() }); redraw(); } return;
+      }
+      if (tool === "angulo") {
+        if (!temp || temp.k !== "angulo") temp = { k: "angulo", c: color, p: [] };
+        temp.p.push(p); if (temp.p.length === 3) { F.draw.push(temp); temp = null; }
+        redraw(); return;
+      }
+      downAt = p; temp = { k: tool, c: color, p: [p, p] }; try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+    });
+    cv.addEventListener("pointermove", function (e) { if (!downAt || !temp) return; e.preventDefault(); temp.p[1] = pt(e); paint(frames[cur], cv, temp); });
+    function up(e) {
+      if (!downAt || !temp) return; var F = frames[cur], a = temp.p[0], b = temp.p[1];
+      if (Math.hypot(b.x - a.x, b.y - a.y) > cv.width / 40) F.draw.push(temp);
+      temp = null; downAt = null; redraw();
+    }
+    cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
+
+    // 3. guardar: se suben solo los fotogramas ya dibujados
+    saveBtn.onclick = function () {
+      if (!frames.length) return;
+      saveBtn.disabled = true; saveBtn.textContent = "Guardando…";
+      var aid = Date.now().toString(36), base = o.client.id + "/tecnica/" + aid + "-";
+      Promise.all(frames.map(function (F, i) {
+        var c = document.createElement("canvas"); c.width = F.base.width; c.height = F.base.height; paint(F, c);
+        return new Promise(function (r) { c.toBlob(r, "image/jpeg", 0.85); }).then(function (blob) {
+          var p = base + (i + 1) + ".jpg";
+          return o.sb.storage.from("nutri").upload(p, blob, { upsert: true, contentType: "image/jpeg" }).then(function (r) {
+            if (r && r.error) throw r.error; URLS[p] = URL.createObjectURL(blob); return { p: p, t: (F.cap || "").trim() };
+          });
+        });
+      })).then(function (fotos) {
+        o.plan.tecnica = o.plan.tecnica || {};
+        var L = o.plan.tecnica[o.ex.id] = o.plan.tecnica[o.ex.id] || [];
+        L.unshift({ id: aid, fecha: iso(), n: o.ex.n, nota: nota.value.trim(), fotos: fotos });
+        return o.save();
+      }).then(function () { close(); if (o.flash) o.flash("Revisión guardada. El cliente ya la ve en el ejercicio."); o.rerender(); },
+        function () { saveBtn.disabled = false; saveBtn.textContent = "Guardar y enviar al cliente"; if (o.flash) o.flash("No se ha guardado. Revisa la conexión."); });
+    };
+
+    document.body.appendChild(ov); document.body.classList.add("tq-lock");
+  }
+
+  window.EYLTecnica = { block: block, tag: tag };
+})();

@@ -1,0 +1,53 @@
+/* Análisis de técnica (tecnica.js) */
+.tq-tag{display:inline-block;margin:2px 0 0;font-size:12px;font-weight:700;color:#40c4ff}
+.tq-block{margin:10px 0 12px;padding:12px;border:1px solid color-mix(in srgb,#40c4ff 35%,var(--line));border-radius:12px;background:color-mix(in srgb,#40c4ff 6%,var(--surface))}
+.tq-kick{margin:0 0 8px;font-weight:700;color:#40c4ff;font-size:14px}
+.tq-an{margin-bottom:10px}
+.tq-an .btn.small{margin-top:6px}
+.tq-date{margin:0;color:var(--muted);font-size:13px}
+.tq-nota{margin:4px 0 8px;white-space:pre-line}
+.tq-fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.tq-fotos figure{margin:0;cursor:zoom-in}
+.tq-fotos img{width:100%;border-radius:8px;background:var(--surface2);min-height:80px;display:block}
+.tq-fotos figcaption{font-size:13px;color:var(--muted);margin-top:3px}
+.tq-old summary{cursor:pointer;color:var(--muted);font-size:14px;margin:4px 0 8px}
+.btn.small{min-height:40px;padding:8px 12px;font-size:15px}
+.tq-zoom{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+.tq-zoom img{max-width:100%;max-height:75vh;border-radius:8px}
+.tq-zoom p{margin:0;color:var(--fg);text-align:center}
+.tq-zoom .btn{max-width:420px}
+/* editor */
+body.tq-lock{overflow:hidden}
+.tq-ov{position:fixed;inset:0;z-index:55;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch}
+.tq-sheet{max-width:720px;margin:0 auto;padding:12px 16px calc(40px + env(safe-area-inset-bottom,0px));padding-top:calc(12px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;gap:12px}
+.tq-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.tq-top h2{margin:2px 0 0;font-family:var(--display);font-size:26px;text-transform:uppercase}
+.tq-x{background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:50%;width:44px;height:44px;font-size:20px;cursor:pointer;flex:0 0 auto}
+.tq-pick{position:relative;overflow:hidden}
+.tq-file{position:absolute;inset:0;opacity:0;cursor:pointer}
+.tq-src .meta{margin:6px 0 0}
+.tq-media{margin-top:8px}
+.tq-video{width:100%;max-height:55vh;background:#000;border-radius:10px;display:block}
+.tq-scrub{display:flex;align-items:center;gap:8px;margin-top:8px}
+.tq-scrub input{flex:1;accent-color:var(--accent)}
+.tq-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.tq-row .btn.primary{flex:1 1 200px}
+.tq-time{font-family:var(--num);color:var(--muted);min-width:56px}
+.tq-err{color:var(--danger)}
+.tq-thumbs{display:flex;gap:8px;overflow-x:auto;align-items:flex-end;flex-wrap:wrap}
+.tq-hint{width:100%;margin:0;color:var(--muted);font-size:13px}
+.tq-th{position:relative;padding:0;border:2px solid var(--line);border-radius:8px;background:none;cursor:pointer;line-height:0}
+.tq-th.on{border-color:var(--accent)}
+.tq-th canvas{width:72px;height:auto;border-radius:6px}
+.tq-th span{position:absolute;top:2px;left:4px;font-size:12px;font-weight:700;color:#fff;text-shadow:0 0 3px #000;line-height:1.2}
+.tq-edit{display:flex;flex-direction:column;gap:8px}
+.tq-tools{display:flex;flex-wrap:wrap;gap:6px}
+.tq-chip{font:inherit;font-size:14px;font-weight:600;min-height:40px;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer}
+.tq-chip.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,var(--surface))}
+.tq-chip.tq-col{width:40px;padding:0}
+.tq-chip.tq-col.on{outline:3px solid var(--fg);outline-offset:1px}
+.tq-cv{width:100%;margin:0 auto;border-radius:10px;touch-action:none;background:#000;display:block}
+.tq-status{margin:0;min-height:1.2em}
+.tq-edit input[type=text],.tq-lab textarea{width:100%;font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+.tq-lab{display:flex;flex-direction:column;gap:4px;font-weight:700}
+.tq-mini{margin:8px 0 10px;width:100%;color:#40c4ff;border-color:color-mix(in srgb,#40c4ff 40%,var(--line))}

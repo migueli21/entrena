@@ -852,6 +852,7 @@
       el("div", { class: "titles" }, [
         isStar ? el("span", { class: "startag", text: "⭐ Ejercicio estrella" }) : null,
         el("h2", { text: ex.n }),
+        window.EYLTecnica && !ex.extra ? window.EYLTecnica.tag(ST.PLAN, ex) : null,
         el("p", { class: "meta", text: (ex.extra ? "No pautado · " : "") + seriesText(ex) + ((ex.g || []).length ? " · " + ex.g.join(", ") : "") + (ex.uni ? " · unilateral: elige brazo o pierna y lado" : "") }),
         ordTag, goal, sum, vd
       ]),
@@ -863,6 +864,8 @@
     c.appendChild(body);
     if (ex.nota) body.appendChild(el("p", { class: "note", text: ex.nota }));
     if (window.EYLHoy) { var como = window.EYLHoy.block(ex, ST.clientId); if (como) body.appendChild(como); }
+    if (window.EYLTecnica && api.sb && !ST.editing) { var tq = window.EYLTecnica.block({ sb: api.sb, client: ST.client, plan: ST.PLAN, ex: ex, coach: ST.mode === "entrenador", coachName: CFG.ENTRENADOR, flash: flash,
+      save: function () { return api.savePlan(ST.clientId, ST.PLAN); }, rerender: render }); if (tq) body.appendChild(tq); }
     if (ex.link) body.appendChild(el("a", { class: "vid", href: ex.link, target: "_blank", rel: "noopener", text: "Ver vídeo del ejercicio" }));
     ex.series.forEach(function (s, si) {
       var S = setLog(ex, si);
