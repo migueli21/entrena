@@ -390,23 +390,44 @@ const TRAB=[["profesion","Profesión","text"],["horario","Horario laboral","text
    cli: solo la ve el cliente. nuevo: también se la pedimos a quien ya tenía entrevista hecha. req: lo que falta para poder seguir. */
 const SN=[["no","No"],["si","Sí"]];
 const PARQ=[["pq1","¿Te ha dicho un médico que tienes un problema de corazón y que solo debes hacer la actividad que él te indique?"],["pq2","¿Sientes dolor en el pecho al hacer actividad física?"],["pq3","En el último mes, ¿has tenido dolor en el pecho sin estar haciendo actividad física?"],["pq4","¿Pierdes el equilibrio por mareos o has perdido alguna vez el conocimiento?"],["pq5","¿Tienes algún problema de huesos o articulaciones que pueda empeorar con el ejercicio?"],["pq6","¿Tomas medicación recetada para la tensión o el corazón?"],["pq7","¿Conoces alguna otra razón por la que no debas hacer actividad física?"]];
+const METAS=[["grasa","Perder grasa"],["musculo","Ganar músculo"],["fuerza","Ganar fuerza"],["forma","Ponerme en forma y salud"],["deporte","Rendir en mi deporte"],["lesion","Volver tras una lesión"]];
+const META_FASE={grasa:"definicion",musculo:"volumen"};
+const faseDe=d=>META_FASE[d.meta]||(d.meta?d.fase:d.fase)||"";
+const ZONAS_OBJ=[["gluteo","Glúteo"],["piernas","Piernas"],["brazos","Brazos"],["espalda","Espalda"],["hombros","Hombros"],["abdomen","Abdomen"],["todo","Todo por igual"]];
+const MULTI_MAX={zonas:2},MULTI_SOLO=["todo","ninguno","nunca","no"];
+const MATERIAL=[["mancuernas","Mancuernas"],["bandas","Bandas elásticas"],["barra","Barra y discos"],["banco","Banco"],["kettlebell","Kettlebell"],["dominadas","Barra de dominadas"]];
+const BASICOS=[["sentadilla","Sentadilla"],["pesomuerto","Peso muerto o rumano"],["hipthrust","Hip thrust"],["press","Press de banca"],["remo","Remo"],["dominada","Dominada"],["ninguno","Ninguno todavía"]];
+const DEJADO=[["tiempo","Falta de tiempo"],["trabajo","El trabajo"],["aburrido","Me aburría"],["resultados","No veía resultados"],["lesion","Lesión o dolor"],["nunca","Nunca lo he dejado"]];
 const ZONAS_L=["Cuello","Hombro","Codo o muñeca","Espalda alta","Lumbar","Cadera","Rodilla","Tobillo o pie","Otra"].map(z=>[z,z]);
 const WSTEPS=[
  {t:"Bienvenida",cli:true,nuevo:true,f:[["consSalud","Acepto que Miguel Ángel (Entrena Your Life) use mis datos de salud, entrenamiento, alimentación y ciclo menstrual, si procede, para preparar y seguir mi plan.","check"],["consFotos","También acepto subir fotos de mi progreso. Es opcional.","check"]],
   req:d=>d.consSalud?"":"Para seguir necesitamos tu consentimiento"},
- {t:"Tu objetivo",f:[["fase","¿Qué quieres conseguir?","seg",[["definicion","Perder grasa"],["mantenimiento","Mantenerme y mejorar"],["volumen","Ganar músculo"]]],["porque","¿Por qué ahora? ¿Tienes alguna fecha o evento?","area","Una frase basta"]],
-  req:d=>d.fase?"":"Dinos qué quieres conseguir"},
+ {t:"Tu objetivo",f:[["meta","¿Qué es lo que más buscas?","seg",METAS],
+  ["fase","Y con tu peso, ¿qué prefieres?","seg",[["definicion","Bajar algo"],["mantenimiento","Mantenerlo"],["volumen","Subir algo"]],d=>d.meta&&!META_FASE[d.meta]],
+  ["zonas","¿Qué zona quieres mejorar más? Elige hasta 2","multi",ZONAS_OBJ],
+  ["meta3m","Dentro de 3 meses, ¿qué te gustaría notar?","area","Por ejemplo: subir escaleras sin cansarme, que me queden bien los vaqueros, hacer una dominada"],
+  ["porque","¿Por qué ahora? ¿Tienes alguna fecha o evento?","area","Una frase basta"]],
+  req:d=>!d.meta?"Dinos qué es lo que más buscas":!faseDe(d)?"Dinos qué prefieres con tu peso":""},
  {t:"Sobre ti",f:[["sexo","Sexo","seg",[["h","Hombre"],["m","Mujer"]]],["edad","Edad","number"],["peso","Peso (kg)","number"],["altura","Altura (cm)","number"]],
   req:d=>d.sexo&&parseFloat(d.edad)&&parseFloat(d.peso)&&parseFloat(d.altura)?"":"Necesitamos tu sexo, edad, peso y altura"},
  {t:"Tu seguridad",nuevo:true,f:[...PARQ.map(([k,l])=>[k,l,"seg",SN]),
   ["lesion","¿Tienes alguna lesión o dolor ahora mismo?","seg",SN],
   ["lesionZona","¿Dónde?","multi",ZONAS_L,d=>d.lesion==="si"],
   ["lesionDolor","¿Cuánto te duele, de 0 a 10?","number","",d=>d.lesion==="si"],
+  ["lesionPas","¿Has tenido alguna lesión u operación importante?","seg",SN],
+  ["lesionPasTxt","¿Cuál y cuándo?","area","Por ejemplo: rotura de menisco en 2021, ya recuperada",d=>d.lesionPas==="si"],
   ["saludSi","¿Alguna enfermedad o medicación que deba saber?","seg",SN],
   ["salud","Cuéntame","area","",d=>d.saludSi==="si"]],
-  req:d=>PARQ.every(([k])=>d[k])&&d.lesion&&d.saludSi?"":"Responde a todas las preguntas, por favor"},
- {t:"Tu entreno",nuevo:true,f:[["diasEnt","¿Qué días puedes entrenar?","multi",WD.map((w,i)=>[i,w])],["dur","¿Cuánto tiempo tienes por sesión?","seg",[["30","30 min"],["45","45 min"],["60","60 min"],["90","90 min"]]],["lugar","¿Dónde entrenas?","seg",[["gym","Gimnasio"],["casamat","Casa con material"],["casa","Casa sin material"],["fuera","Al aire libre"]]],["exp","¿Cuánto llevas haciendo fuerza?","seg",[["0","Nada"],["0.5","Menos de 1 año"],["2","De 1 a 3 años"],["5","Más de 3 años"]]],["gustos","Ejercicios que odias o que te encantan","text","Opcional"]],
-  req:d=>(d.diasEnt||[]).length&&d.lugar?"":"Dinos qué días y dónde entrenas"},
+  req:d=>PARQ.every(([k])=>d[k])&&d.lesion&&d.lesionPas&&d.saludSi?"":"Responde a todas las preguntas, por favor"},
+ {t:"Tu entreno",nuevo:true,f:[["diasEnt","¿Qué días puedes entrenar?","multi",WD.map((w,i)=>[i,w])],["dur","¿Cuánto tiempo tienes por sesión?","seg",[["30","30 min"],["45","45 min"],["60","60 min"],["90","90 min"]]],["lugar","¿Dónde entrenas?","seg",[["gym","Gimnasio"],["casamat","Casa con material"],["casa","Casa sin material"],["fuera","Al aire libre"]]],
+  ["material","¿Qué material tienes?","multi",MATERIAL,d=>d.lugar==="casamat"],
+  ["deporteSi","¿Haces otro deporte o clase?","seg",SN],
+  ["deporte","¿Cuál y qué días?","text","Por ejemplo: fútbol martes y viernes, partido el domingo",d=>d.deporteSi==="si"]],
+  req:d=>!(d.diasEnt||[]).length||!d.lugar?"Dinos qué días y dónde entrenas":!d.deporteSi?"Dinos si haces otro deporte o clase":""},
+ {t:"Tu experiencia",nuevo:true,f:[["exp","¿Cuánto llevas haciendo fuerza?","seg",[["0","Nada"],["0.5","Menos de 1 año"],["2","De 1 a 3 años"],["5","Más de 3 años"]]],
+  ["basicos","¿Qué ejercicios sabes hacer bien?","multi",BASICOS],
+  ["dejado","Si lo has dejado otras veces, ¿por qué fue?","multi",DEJADO],
+  ["gustos","Ejercicios que odias o que te encantan","text","Opcional"]]},
  {t:"Tu día a día",f:[["modalidad","¿Cómo es tu trabajo?","seg",[["oficina","Sentado"],["mixto","Mixto"],["pie","De pie"],["fisico","Físico"]]],["horasSentado","Horas sentado al día, sumando todo","seg",[["3","Menos de 4"],["6","De 4 a 8"],["10","Más de 8"]]],["pasos","Pasos al día","seg",[["4000","Menos de 5.000"],["6500","De 5.000 a 8.000"],["10000","De 8.000 a 12.000"],["13000","Más de 12.000"],["7000","No lo sé"]]],["sueno","Horas de sueño","seg",[["5.5","Menos de 6"],["6.5","De 6 a 7"],["7.5","De 7 a 8"],["8.5","Más de 8"]]],["estres","Estrés, del 1 al 5","seg",[["1","1"],["2","2"],["3","3"],["4","4"],["5","5"]]]]},
  {t:"Tu comida",f:[["ncomidas","¿Cuántas comidas haces al día?","seg",[["2","2"],["3","3"],["4","4"],["5","5 o más"]]],["intol","Alergias o intolerancias","text","Opcional"],["pesaComida","¿Pesas la comida?","seg",[["si","Sí"],["aveces","A veces"],["no","No"]]]]},
  {t:"Tu ciclo",women:true,f:[["cicloRegular","¿Tienes la regla?","seg",[["si","Sí, regular"],["no","Sí, irregular"],["na","No tengo regla"]]],
@@ -422,7 +443,15 @@ function intakeHTML(c){const e=c.entrevistaCli||{},d=e.data||{};const P=parqSi(d
  if(d.lesion)R.push(["Lesión o dolor",d.lesion==="si"?`${esc((d.lesionZona||[]).join(", ")||"Sin zona")} · ${esc(d.lesionDolor||"?")}/10`:"No"]);
  if(d.saludSi==="si")R.push(["Salud",esc(d.salud)||"Dice que sí, sin detalle"]);
  if(d.situacion)R.push(["Sin regla",esc({menopausia:"Menopausia",embarazo:"Embarazo",posparto:"Posparto o lactancia",otra:"Otro"}[d.situacion])]);
- if(d.lugar)R.push(["Dónde entrena",lug[d.lugar]]);
+ const lab=(L,v)=>(L.find(x=>x[0]===v)||[,""])[1],labs=(L,a)=>(a||[]).map(v=>lab(L,v)).filter(Boolean).join(", ");
+ if(d.meta)R.push(["Lo que más busca",lab(METAS,d.meta)]);
+ if((d.zonas||[]).length)R.push(["Zona prioritaria",labs(ZONAS_OBJ,d.zonas)]);
+ if(d.meta3m)R.push(["En 3 meses quiere notar",esc(d.meta3m)]);
+ if(d.lesionPas)R.push(["Lesiones u operaciones pasadas",d.lesionPas==="si"?esc(d.lesionPasTxt)||"Dice que sí, sin detalle":"No"]);
+ if(d.lugar)R.push(["Dónde entrena",lug[d.lugar]+(d.lugar==="casamat"&&(d.material||[]).length?" · "+labs(MATERIAL,d.material):"")]);
+ if(d.deporteSi)R.push(["Otro deporte o clase",d.deporteSi==="si"?esc(d.deporte)||"Sí, sin detalle":"No"]);
+ if((d.basicos||[]).length)R.push(["Sabe hacer bien",labs(BASICOS,d.basicos)]);
+ if((d.dejado||[]).length)R.push(["Lo dejó otras veces por",labs(DEJADO,d.dejado)]);
  if(d.gustos)R.push(["Gustos",esc(d.gustos)]);
  R.push(["Consentimiento",e.consent?`Datos de salud: sí, el ${fmtD(e.consent.fecha)}. Fotos: ${e.consent.fotos?"sí":"no"}.`:"Aún no lo ha dado"]);
  return`<div class="npanel"><h2>Seguridad y entreno</h2><dl class="nqa">${R.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></div>`}
@@ -735,7 +764,7 @@ function wizStart(c,review){const base={nombre:c.nombre,sexo:c.sexo||"h",fase:c.
  edad:c.entrevistaFecha?c.edad:"",peso:c.entrevistaFecha?c.peso:"",altura:c.entrevistaFecha?c.altura:"",grasa:c.grasa||"",...(c.trabajo||{})};
  const ec=c.entrevistaCli;const prev=ec&&ec.data?JSON.parse(JSON.stringify(ec.data)):{};
  S.wiz={step:0,review:!!review,client:!S.coach,ext:!S.coach&&(!!c.entrevistaFecha||(ec&&(ec.estado==="enviada"||ec.estado==="validada"))),data:{...base,...prev,nombre:c.nombre,_nota:(ec&&ec.nota)||""},files:{}};
- if(S.wiz.client&&!S.wiz.ext){["sexo","fase"].forEach(k=>{if(!prev[k])delete S.wiz.data[k]});if(!prev.diasEnt)S.wiz.data.diasEnt=[]}
+ if(S.wiz.client&&!S.wiz.ext){["sexo","fase","meta"].forEach(k=>{if(!prev[k])delete S.wiz.data[k]});if(!prev.diasEnt)S.wiz.data.diasEnt=[]}
  if(ec&&ec.consent){S.wiz.data.consSalud=true;S.wiz.data.consFotos=!!ec.consent.fotos}
  render()}
 function stepsFor(){const w=S.wiz;return WSTEPS.filter(s=>(!s.women||w.data.sexo==="m")&&(!s.cli||w.client)&&(!w.ext||s.nuevo))}
@@ -767,7 +796,7 @@ function wizDraft(){if(!S.wiz||!S.wiz.client)return;const d={...S.wiz.data};dele
 async function flushSave(){clearTimeout(saveT);if(dirty.size)await doSave()}
 async function wizLeave(){wizDraft();S.wiz=null;if(S.intake){await flushSave();S.intake()}else render()}
 async function wizClientSend(){
- const c=S.c,d={...S.wiz.data},n=v=>parseFloat(String(v??"").replace(",","."));delete d._nota;
+ const c=S.c,d={...S.wiz.data},n=v=>parseFloat(String(v??"").replace(",","."));delete d._nota;if(faseDe(d))d.fase=faseDe(d);
  const ext=S.wiz.ext,prevE=c.entrevistaCli||{};
  if(!ext&&(!n(d.peso)||!n(d.altura)||!n(d.edad))){S.wiz.step=Math.max(0,stepsFor().findIndex(x=>x.t==="Sobre ti"));render();S.flash("Necesitamos al menos tu edad, peso y altura");return}
  if(!ext&&n(d.peso)){c.pesos=c.pesos.filter(p=>p[0]!==TODAY);c.pesos.push([TODAY,n(d.peso)])}
@@ -781,7 +810,7 @@ async function wizClientSend(){
 }
 async function wizFinish(){
  if(S.wiz.client)return wizClientSend();
- const c=S.c,d=S.wiz.data,n=v=>parseFloat(String(v??"").replace(",","."));const review=S.wiz.review;
+ const c=S.c,d=S.wiz.data,n=v=>parseFloat(String(v??"").replace(",","."));const review=S.wiz.review;if(faseDe(d))d.fase=faseDe(d);
  if(!n(d.peso)||!n(d.altura)||!n(d.edad)){S.wiz.step=0;render();S.flash("Faltan edad, peso o altura");return}
  const labels={...(c.entrevista||{})};WSTEPS.forEach(s=>{if(s.cli||(s.women&&d.sexo!=="m"))return;labels["§"+s.t]="";s.f.forEach(([k,l,t,ex,cond])=>{if(k==="nombre"||(cond&&!cond(d)))return;let v=d[k];if(t==="seg")v=(ex.find(e=>e[0]===v)||[,""])[1];if(t==="multi")v=(v||[]).map(i=>(ex.find(e=>e[0]===i)||[,i])[1]).join(", ");labels[l]=v??""})});
  const de=(d.diasEnt||[]).slice().sort();
@@ -913,7 +942,9 @@ function onClick(e){
  if(ds.approve!==undefined){const v=+ds.approve;c.kcalAprobadas=v>0?v:null;save("kcalAprobadas");render();S.flash(v>0?`Aprobado: ${v} kcal/día de media`:"Plan base restaurado");return}
  if(ds.wchk){collectWiz();S.wiz.data[ds.wchk]=!S.wiz.data[ds.wchk];render();return}
  if(ds.wseg){collectWiz();S.wiz.data[ds.wseg]=ds.v;render();return}
- if(ds.wmulti){collectWiz();const v=isNaN(+ds.v)?ds.v:+ds.v;const a=S.wiz.data[ds.wmulti]||[];S.wiz.data[ds.wmulti]=a.includes(v)?a.filter(x=>x!==v):[...a,v];render();return}
+ if(ds.wmulti){collectWiz();const k=ds.wmulti,v=isNaN(+ds.v)?ds.v:+ds.v;let a=S.wiz.data[k]||[];
+  if(a.includes(v))a=a.filter(x=>x!==v);else{a=MULTI_SOLO.includes(v)?[v]:[...a.filter(x=>!MULTI_SOLO.includes(x)),v];const mx=MULTI_MAX[k];if(mx&&a.length>mx){a=a.slice(-mx);S.flash("Como mucho "+mx)}}
+  S.wiz.data[k]=a;render();return}
  if(ds.wnav){collectWiz();const St=stepsFor();if(+ds.wnav>0&&S.wiz.client){const q=St[S.wiz.step].req;const m=q&&q(S.wiz.data);if(m){S.flash(m);return}}const s=S.wiz.step+ +ds.wnav;if(s<0){wizLeave();return}if(s>=St.length){wizFinish();return}S.wiz.step=s;wizDraft();render();window.scrollTo(0,0);return}
  if(ds.cqseg){c.cuestionario.resp[ds.cqseg]=ds.v;save("cuestionario");render();return}
  if(ds.addmeal){const ms=getMeals(c,ds.addmeal);const nm=["Desayuno","Media mañana","Post-entreno","Comida","Merienda","Cena","Recena"].find(x=>!ms.some(m=>m[0]===x))||"Comida extra";ms.push([nm,[["pollo",100]]]);saveMeals(ds.addmeal);render();return}
