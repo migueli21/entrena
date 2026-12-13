@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   var CFG = window.EYL_CONFIG || {};
-  var TECNICAS = ["Drop set", "Rest-pause", "Cluster"];
+  var TECNICAS = ["Drop set", "Parciales", "Rest-pause", "Cluster", "Kelso"];
   var GROUPS = ["Pecho", "Espalda", "Hombro", "Bíceps", "Tríceps", "Cuádriceps", "Isquios", "Glúteo", "Aductores", "Gemelo", "Core"];
   var app = document.getElementById("app");
 
@@ -652,16 +652,42 @@
   function isFolded(ex) { return !!lsGet(foldKey(), {})[ex.id]; }
   function setFolded(ex, v) { var f = lsGet(foldKey(), {}); if (v) f[ex.id] = 1; else delete f[ex.id]; lsSet(foldKey(), f); }
   var TEC_CAMPOS = {
-    "Drop set": [["tkg", "Kg tras bajar", "decimal"], ["treps", "Reps de la bajada", "numeric"]],
+    "Parciales": [["tparc", "Reps parciales", "numeric"]],
     "Rest-pause": [["tpausa", "Pausa (s)", "numeric"], ["treps", "Reps tras la pausa", "numeric"]],
-    "Cluster": [["tpausa", "Pausa entre bloques (s)", "numeric"], ["treps", "Reps por bloque", "numeric"]]
+    "Cluster": [["tpausa", "Pausa entre bloques (s)", "numeric"], ["treps", "Reps por bloque", "numeric"]],
+    "Kelso": [["tkelso", "Reps Kelso al final", "numeric"]]
   };
+  function tecInput(obj, key, mode, save, after) {
+    var inp = input({ type: "number", inputmode: mode, min: "0", step: mode === "decimal" ? "0.5" : "1", value: obj[key] || "", oninput: function () { obj[key] = inp.value; if (after) after(); save(); } });
+    return inp;
+  }
+  // Drop set: varias bajadas (S.drops = [{kg, reps}]); la 1.ª se copia también en tkg/treps (registros antiguos)
+  function dropBlock(S, save) {
+    if (!S.drops) S.drops = (S.tkg || S.treps) ? [{ kg: S.tkg || "", reps: S.treps || "" }] : [{ kg: "", reps: "" }];
+    var sync = function () { var d = S.drops[0] || {}; S.tkg = d.kg || ""; S.treps = d.reps || ""; };
+    var box = el("div", { class: "tecx" });
+    function draw() {
+      box.innerHTML = "";
+      S.drops.forEach(function (d, i) {
+        box.appendChild(el("div", { class: "grid2" }, [
+          field("Bajada " + (i + 1) + " · kg", tecInput(d, "kg", "decimal", save, sync)),
+          field("Reps", tecInput(d, "reps", "numeric", save, sync))
+        ]));
+      });
+      var acts = [];
+      if (!ST.readOnly) {
+        acts.push(el("button", { class: "btn ghost", type: "button", text: "+ Otra bajada", onclick: function () { S.drops.push({ kg: "", reps: "" }); save(); draw(); } }));
+        if (S.drops.length > 1) acts.push(el("button", { class: "btn ghost", type: "button", text: "Quitar la última", onclick: function () { S.drops.pop(); sync(); save(); draw(); } }));
+      }
+      if (acts.length) box.appendChild(el("div", { class: "dropacts" }, acts));
+      box.appendChild(el("div", { class: "grid2 last" }, [field("Parciales al final (opcional)", tecInput(S, "tparc", "numeric", save))]));
+    }
+    draw(); return box;
+  }
   function tecBlock(S, save) {
+    if (S.tec === "Drop set") return dropBlock(S, save);
     var def = TEC_CAMPOS[S.tec]; if (!def) return null;
-    return el("div", { class: "grid2 tecx" }, def.map(function (f) {
-      var inp = input({ type: "number", inputmode: f[2], min: "0", step: f[2] === "decimal" ? "0.5" : "1", value: S[f[0]] || "", oninput: function () { S[f[0]] = inp.value; save(); } });
-      return field(f[1], inp);
-    }));
+    return el("div", { class: "grid2 tecx" }, def.map(function (f) { return field(f[1], tecInput(S, f[0], f[2], save)); }));
   }
   function kgTxt(x) { return String(Math.round(parseFloat(x) * 100) / 100).replace(".", ","); }
   function setLabel(ex, si) {
