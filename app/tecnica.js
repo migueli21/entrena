@@ -235,6 +235,7 @@
     var box = h("div", { class: "tq-an" }, [
       h("p", { class: "tq-date", text: "Revisado el " + fmt(a.fecha) }),
       a.nota ? h("p", { class: "tq-nota", text: a.nota }) : null,
+      a.auto ? autoView(a.auto) : null,
       h("div", { class: "tq-fotos" }, (a.fotos || []).map(function (f, i) {
         var im = h("img", { "data-path": f.p, alt: f.t || ("Fotograma " + (i + 1)) });
         return h("figure", { onclick: function () { if (im.src) zoom(im.src, f.t); } }, [im, f.t ? h("figcaption", { text: f.t }) : null]);
@@ -392,9 +393,68 @@
     c.width = Math.round(w * s); c.height = Math.round(h0 * s); c.getContext("2d").drawImage(src, 0, 0, c.width, c.height); return c;
   }
 
+
+  // ---------- análisis automático de repeticiones (de momento, sentadilla) ----------
+  var SQ = /sentadilla|squat/i;
+  function seekTo(v, t) { return new Promise(function (res) { var done = false; function fin() { if (done) return; done = true; v.removeEventListener("seeked", fin); res(); } v.addEventListener("seeked", fin); v.currentTime = t; setTimeout(fin, 2500); }); }
+  function small(src, w, h0, max) { var s = Math.min(1, max / Math.max(w, h0)), c = document.createElement("canvas"); c.width = Math.round(w * s); c.height = Math.round(h0 * s); c.getContext("2d").drawImage(src, 0, 0, c.width, c.height); return c; }
+  function angF(a, b, c) { var v1x = a[0] - b[0], v1y = a[1] - b[1], v2x = c[0] - b[0], v2y = c[1] - b[1]; return Math.acos(Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / ((Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y)) || 1)))) * 180 / Math.PI; }
+  function squatReps(frames, W, H) { // frames: [{t, lm}] → {reps, lateral, seen}
+    var ok = frames.filter(function (f) { return f.lm; }), L = 0, R = 0;
+    ok.forEach(function (f) { [11, 23, 25, 27].forEach(function (i) { L += vis(f.lm, i); }); [12, 24, 26, 28].forEach(function (i) { R += vis(f.lm, i); }); });
+    var S = L >= R ? [11, 23, 25, 27] : [12, 24, 26, 28], latS = 0, latN = 0;
+    var d = frames.map(function (f) {
+      if (!f.lm) return null; var lm = f.lm, v = S.reduce(function (a, i) { return a + vis(lm, i); }, 0) / 4; if (v < 0.4) return null;
+      var p = S.map(function (i) { return [lm[i].x * W, lm[i].y * H]; }), sh = p[0], hp = p[1], kn = p[2], an = p[3];
+      var torso = Math.abs(hp[1] - sh[1]) || 1; latS += Math.abs(lm[11].x - lm[12].x) * W / torso; latN++;
+      return { t: f.t, knee: angF(hp, kn, an), thigh: Math.atan2(kn[1] - hp[1], Math.abs(kn[0] - hp[0])) * 180 / Math.PI, trunk: Math.atan2(Math.abs(sh[0] - hp[0]), hp[1] - sh[1]) * 180 / Math.PI, vis: v, hy: hp[1] / H };
+    });
+    var k = d.map(function (x, i) { if (!x) return null; var s = 0, n = 0; for (var j = i - 1; j <= i + 1; j++) if (d[j]) { s += d[j].knee; n++; } return s / n; });
+    var reps = [], phase = "top", topT = null, bi = -1;
+    for (var i = 0; i < d.length; i++) {
+      if (k[i] == null) continue; var x = d[i];
+      if (phase === "top") { if (k[i] > 155) topT = x.t; if (k[i] < 140 && topT != null) { phase = "down"; bi = i; } }
+      else {
+        if (k[i] < k[bi]) bi = i;
+        if (k[i] > 155) {
+          var b = d[bi], sv = 0, n2 = 0, jump = false, tr = 0, mk = 0;
+          for (var j = 0; j < d.length; j++) { var y = d[j]; if (!y || y.t < topT || y.t > x.t) continue; n2++; sv += y.vis; tr = Math.max(tr, y.trunk); if (d[j - 1] && Math.abs(y.hy - d[j - 1].hy) > 0.12) jump = true; }
+          for (var m = i; m < d.length && d[m] && d[m].t <= x.t + 0.6; m++) mk = Math.max(mk, k[m]);
+          var r = { tb: b.t, th: b.thigh, kn: b.knee, down: b.t - topT, up: x.t - b.t, trunk: tr, lock: mk >= 165 }, vv = sv / (n2 || 1);
+          r.st = (vv < 0.55 || jump || r.down + r.up < 0.4) ? "warn" : r.th <= 2 ? "ok" : "bad";
+          if (r.st === "warn") r.why = jump ? "movimiento poco creíble (salto o fallo del vídeo)" : vv < 0.55 ? "parte del cuerpo se ve mal" : "demasiado rápida para medirla bien";
+          reps.push(r); phase = "top"; topT = x.t;
+        }
+      }
+    }
+    return { reps: reps, lateral: latN ? latS / latN < 0.35 : false, seen: ok.length / (frames.length || 1) };
+  }
+  var RST = { ok: "Válida", warn: "Dudosa", bad: "A medias: no cuenta" };
+  function nf(n) { return String(Math.round(n)); }
+  function sf(n) { return (Math.round(n * 100) / 100).toFixed(2).replace(".", ","); }
+  function repLine(r, tol) {
+    if (r.st === "ok") return "El muslo llega a la horizontal o la pasa (" + nf(Math.abs(r.th)) + "° " + (r.th <= 0 ? "por debajo" : "por encima") + ", ±" + tol + "°). Rodilla a " + nf(r.kn) + "°.";
+    if (r.st === "bad") return "La cadera no baja a la altura de la rodilla: el muslo se queda a " + nf(r.th) + "° (±" + tol + "°) por encima de la horizontal. Rodilla a " + nf(r.kn) + "°.";
+    return "Dudosa: " + (r.why || ("justo en el límite, muslo a " + nf(r.th) + "° de la horizontal")) + ".";
+  }
+  function autoSum(A) { // resumen que se guarda y ve el cliente
+    var R = A.reps, n = R.length || 1, val = R.filter(function (r) { return r.st === "ok"; }).length;
+    function avg(key) { return R.reduce(function (a, r) { return a + r[key]; }, 0) / n; }
+    return { ej: "sentadilla", n: R.length, val: val, bajada: avg("down"), subida: avg("up"), lateral: A.lateral,
+      reps: R.map(function (r) { return { st: r.st, th: Math.round(r.th), kn: Math.round(r.kn), b: Math.round(r.down * 100) / 100, s: Math.round(r.up * 100) / 100 }; }) };
+  }
+  function autoView(s) {
+    var tol = s.lateral ? 5 : 14;
+    return h("div", { class: "tq-autov" }, [
+      h("p", { class: "tq-autoh" }, [h("b", { text: s.val + " de " + s.n }), " repeticiones válidas · bajada media " + sf(s.bajada) + " s · subida " + sf(s.subida) + " s"]),
+      h("ol", { class: "tq-autol" }, s.reps.map(function (r) {
+        return h("li", { class: "st-" + r.st }, [h("b", { text: RST[r.st] }), " · " + repLine({ st: r.st, th: r.th, kn: r.kn }, tol).replace(/^Dudosa: /, "")]);
+      }))]);
+  }
+
   // ---------- editor del entrenador ----------
   function editor(o, env) {
-    var frames = [], cur = -1, tool = "flecha", color = "rojo", temp = null, url = null;
+    var frames = [], cur = -1, tool = "flecha", color = "rojo", temp = null, url = null, AUTO = null, autoChk = null;
     var ov = h("div", { class: "tq-ov", role: "dialog", "aria-modal": "true", "aria-label": "Analizar técnica" });
     var sheet = h("div", { class: "tq-sheet" }); ov.appendChild(sheet);
     function close() { if (url) URL.revokeObjectURL(url); if (ov.parentNode) ov.parentNode.removeChild(ov); document.body.classList.remove("tq-lock"); }
@@ -441,6 +501,56 @@
         rg,
         h("button", { class: "btn ghost small", type: "button", text: "▶", "aria-label": "Fotograma siguiente", onclick: function () { seek(v.currentTime + 1 / 30); } })]));
       media.appendChild(h("div", { class: "tq-row" }, [tl, h("button", { class: "btn ghost small", type: "button", text: "▶ Reproducir", onclick: function () { v.paused ? v.play() : v.pause(); } }), cap]));
+      if (SQ.test(o.ex.n || "")) media.appendChild(autoBox(v));
+    }
+    function autoBox(v) {
+      var box = h("div", { class: "tq-auto" }), st = h("p", { class: "meta tq-status" }), out = h("div", {});
+      var go = h("button", { class: "btn ghost wide", type: "button", text: "🤖 Análisis automático de repeticiones" });
+      box.appendChild(h("p", { class: "tq-kick", text: "Análisis automático · prueba" }));
+      box.appendChild(h("p", { class: "meta", text: "Cuenta las repeticiones, mide la profundidad y los tiempos. Tú decides qué se queda: el cliente solo ve lo que guardes." }));
+      box.appendChild(go); box.appendChild(st); box.appendChild(out);
+      go.onclick = function () {
+        go.disabled = true; out.innerHTML = ""; st.textContent = "Cargando el detector… (la primera vez tarda unos segundos)";
+        var fr = [], W = 0, H = 0, vw = v.videoWidth, vh = v.videoHeight;
+        loadPose().then(function (pl) {
+          var D = Math.min(v.duration || 0, 20); if (!D || !vw) throw new Error("vid");
+          v.pause(); var ts = []; for (var t = 0; t <= D; t += 0.1) ts.push(t);
+          return ts.reduce(function (p, t, i) {
+            return p.then(function () { return seekTo(v, t); }).then(function () {
+              var c = small(v, vw, vh, 640); W = c.width; H = c.height;
+              var r = pl.detect(c), lm = r && r.landmarks && r.landmarks[0];
+              fr.push({ t: t, lm: lm || null }); st.textContent = "Analizando… " + Math.round((i + 1) / ts.length * 100) + "%";
+            });
+          }, Promise.resolve());
+        }).then(function () {
+          var A = squatReps(fr, W, H); go.disabled = false; go.textContent = "↻ Repetir el análisis";
+          if (!A.reps.length) { st.textContent = A.seen < 0.3 ? "No se ve bien el cuerpo en el vídeo (mejor de lado y entero)." : "No he encontrado ninguna repetición completa en este tramo."; AUTO = null; return; }
+          st.textContent = ""; AUTO = A; show();
+        }, function () { go.disabled = false; st.textContent = "No se ha podido hacer el análisis (¿sin conexión o vídeo ilegible?)."; });
+        function show() {
+          var A = AUTO, tol = A.lateral ? 5 : 14, s = autoSum(A); out.innerHTML = "";
+          out.appendChild(h("p", { class: "tq-autoh" }, [h("b", { text: s.val + " de " + s.n }), " válidas · bajada media " + sf(s.bajada) + " s · subida " + sf(s.subida) + " s"]));
+          if (!A.lateral) out.appendChild(h("p", { class: "tq-pend", text: "Ojo: no parece grabado justo de lado; las medidas llevan más margen (±14°)." }));
+          A.reps.forEach(function (r, i) {
+            var chips = h("div", { class: "tq-tools" }, ["ok", "warn", "bad"].map(function (k) {
+              return h("button", { class: "tq-chip" + (r.st === k ? " on" : ""), type: "button", text: k === "ok" ? "Válida" : k === "warn" ? "Dudosa" : "No cuenta", onclick: function () { r.st = k; if (k === "warn") r.why = "la he marcado para revisarla"; show(); } });
+            }));
+            var use = h("button", { class: "btn ghost small", type: "button", text: "📸 Usar el fondo para dibujar" });
+            use.onclick = function () {
+              if (frames.length >= MAXF) { if (o.flash) o.flash("Máximo " + MAXF + " fotogramas"); return; }
+              use.disabled = true; seekTo(v, r.tb).then(function () { addFrame(grab(v, vw, vh)); frames[cur].cap = "Repetición " + (i + 1) + " · " + RST[r.st]; capIn.value = frames[cur].cap; use.disabled = false; });
+            };
+            out.appendChild(h("div", { class: "tq-autor st-" + r.st }, [
+              h("p", {}, [h("b", { text: (i + 1) + ". " + RST[r.st] }), h("br"), repLine(r, tol)]),
+              h("p", { class: "meta", text: "Bajada " + sf(r.down) + " s · subida " + sf(r.up) + " s · tronco hasta " + nf(r.trunk) + "°" + (r.lock ? "" : " · no termina de extender") }),
+              chips, use]));
+          });
+          autoChk = h("input", { type: "checkbox", checked: true });
+          out.appendChild(h("label", { class: "tq-autochk" }, [autoChk, " Enseñar este resumen al cliente al guardar"]));
+          saveBtn.disabled = false;
+        }
+      };
+      return box;
     }
     if (env) {
       srcBox.querySelector(".tq-pick").hidden = true;
@@ -535,7 +645,7 @@
 
     // 3. guardar: se suben solo los fotogramas ya dibujados
     saveBtn.onclick = function () {
-      if (!frames.length) return;
+      if (!frames.length && !(AUTO && autoChk && autoChk.checked)) return;
       saveBtn.disabled = true; saveBtn.textContent = "Guardando…";
       var aid = Date.now().toString(36), base = o.client.id + "/tecnica/" + aid + "-";
       Promise.all(frames.map(function (F, i) {
@@ -549,7 +659,9 @@
       })).then(function (fotos) {
         o.plan.tecnica = o.plan.tecnica || {};
         var L = o.plan.tecnica[o.ex.id] = o.plan.tecnica[o.ex.id] || [];
-        L.unshift({ id: aid, fecha: iso(), n: o.ex.n, nota: nota.value.trim(), fotos: fotos });
+        var rec = { id: aid, fecha: iso(), n: o.ex.n, nota: nota.value.trim(), fotos: fotos };
+        if (AUTO && autoChk && autoChk.checked) rec.auto = autoSum(AUTO);
+        L.unshift(rec);
         return o.save();
       }).then(function () {
         if (!env) return;
