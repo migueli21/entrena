@@ -750,6 +750,7 @@
     if (/mancuerna/i.test((ex && ex.n) || "") && kg >= 10 && kg < 20 && all.every(function (k) { return k % 2 === 0; })) return 2;
     return base;
   }
+  function conVideo() { return !!(ST.PLAN && ST.PLAN.subirConVideo); }
   function suggestion(ex) {
     var rows = [], min = Infinity, max = 0;
     ex.series.forEach(function (s, si) { var P = prevSet(ex, si), rg = repRange(s.r); if (P && rg) { rows.push({ P: P, rg: rg }); } });
@@ -762,6 +763,8 @@
     });
     // s = el objetivo en corto (sale dentro del ejercicio); t = con el nombre (sale en «Lo importante de hoy»)
     function out(p, ico, s) { return { p: p, ico: ico, s: s, t: ico + " " + ex.n + ": " + s }; }
+    // planes.data.subirConVideo: el peso solo sube cuando Miguel da el OK al vídeo (p. ej. bloque de técnica)
+    if (allTop && conVideo()) return out(1, "📹", "mantén " + (kg ? kgTxt(kg) + " kg" : "el peso") + ". Llegaste arriba del rango: si crees que puedes subir, mándale un vídeo de lado a Miguel con «📤 Enviar vídeo o foto a Miguel» y espera su OK.");
     if (allTop && kg) { var nk = kg + stepKg(kg, ex, kgs); return out(1, "⬆️", "sube de " + kgTxt(kg) + " a " + kgTxt(nk) + " kg y vuelve a " + min + " reps."); }
     if (allTop) return out(1, "⬆️", "llegaste arriba del rango; añade dificultad (más peso o más lento).");
     if (anyLow) return out(3, "➡️", "mantén " + (kg ? kgTxt(kg) + " kg" : "el peso") + " y busca llegar a " + min + " reps en todas las series.");
@@ -788,7 +791,7 @@
     shown.forEach(function (x) { lis.push(el("li", { text: x.t })); });
     if (limit && exs.length > limit) lis.push(el("li", { class: "bmore", text: "Y " + (exs.length - limit) + " ejercicio" + (exs.length - limit > 1 ? "s" : "") + " más: lo verás en cada serie." }));
     if (!exs.length && !cyc && !plan.length) return null;
-    if (!exs.length) lis.push(el("li", { class: "bmore", text: "Es la primera vez que haces este día: apunta bien reps y kilos y la próxima semana te diré cuándo subir." }));
+    if (!exs.length) lis.push(el("li", { class: "bmore", text: (conVideo() ? "Es la primera vez que haces este día: apunta bien reps y kilos. El peso solo se sube cuando Miguel vea tu vídeo y te dé el OK." : "Es la primera vez que haces este día: apunta bien reps y kilos y la próxima semana te diré cuándo subir.") }));
     return el("ul", { class: "blist" }, lis);
   }
   function cycFetch(cb) {
