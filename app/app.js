@@ -894,8 +894,9 @@
     var body = el("div", { class: "exbody" });
     c.appendChild(body);
     if (ex.nota) body.appendChild(el("p", { class: "note", text: ex.nota }));
+    if (ex.circ && window.EYLCirc) { var cb = window.EYLCirc.button(ex); if (cb) body.appendChild(cb); }
     if (window.EYLHoy) { var como = window.EYLHoy.block(ex, ST.clientId); if (como) body.appendChild(como); }
-    if (window.EYLTecnica && api.sb && !ST.editing) { var tq = window.EYLTecnica.block({ sb: api.sb, client: ST.client, plan: ST.PLAN, ex: ex, coach: ST.mode === "entrenador", readOnly: ST.readOnly, coachName: CFG.ENTRENADOR, flash: flash,
+    if (window.EYLTecnica && api.sb && !ST.editing && !ex.circ) { var tq = window.EYLTecnica.block({ sb: api.sb, client: ST.client, plan: ST.PLAN, ex: ex, coach: ST.mode === "entrenador", readOnly: ST.readOnly, coachName: CFG.ENTRENADOR, flash: flash,
       save: function () { return api.savePlan(ST.clientId, ST.PLAN); }, rerender: render }); if (tq) body.appendChild(tq); }
     if (ex.link) body.appendChild(el("a", { class: "vid", href: ex.link, target: "_blank", rel: "noopener", text: "Ver vídeo del ejercicio" }));
     ex.series.forEach(function (s, si) {
@@ -904,7 +905,7 @@
       function save() { if (S.reps) stamp(E); row.classList.toggle("filled", !!S.reps); persist(); sum.textContent = foldSummary(ex); refreshV(); }
       function upd(k) { return function (v) { S[k] = v; save(); }; }
       row.appendChild(el("div", { class: "sethead" }, [
-        el("span", { class: "sn", text: setLabel(ex, si) }),
+        el("span", { class: "sn", text: ex.circ ? "Ronda " + (si + 1) : setLabel(ex, si) }),
         s.r ? el("span", { class: "obj" }, [el("b", { text: s.r }), /^[\d\s\-–]+$/.test(String(s.r)) ? " reps" : ""]) : null, // «20 s» o «4 × 20 s» no son reps
         el("span", { class: "rest", text: s.d && !ex.simple ? "Descanso " + s.d : "" })
       ]));
@@ -913,7 +914,7 @@
         field("Brazo / pierna", select(["Brazo", "Pierna"], S.lim, upd("lim"), "Elige")),
         field("Lado", select(["Izquierdo", "Derecho"], S.lado, upd("lado"), "Elige"))
       ]));
-      var reps = input({ type: "number", inputmode: "numeric", min: "0", step: "1", value: S.reps || "", placeholder: P ? String(P.reps) : s.r, oninput: function () { upd("reps")(reps.value); } });
+      var reps = input({ type: "number", inputmode: "numeric", min: "0", step: "1", value: S.reps || "", placeholder: P ? String(P.reps) : ex.circ ? "reps" : s.r, oninput: function () { upd("reps")(reps.value); } });
       var kg = input({ type: "number", inputmode: "decimal", min: "0", step: "0.5", value: S.kg || "", placeholder: P && P.kg ? String(P.kg) : "kg", oninput: function () { upd("kg")(kg.value); } });
       if (P) {
         var txt = "Semana pasada: " + P.reps + " reps" + (P.kg ? " × " + kgTxt(P.kg) + " kg" : "") + (P.rir !== undefined && P.rir !== "" ? " · RIR " + P.rir : "") + (ex.uni && P.lado ? " · " + P.lado.toLowerCase() : "");
