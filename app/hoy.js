@@ -85,7 +85,7 @@
     ["curl-scott", "Curl en banco Scott", ["Brazos bien apoyados en el banco.", "Sube sin despegar los codos.", "Baja hasta casi estirar, sin soltar."], /scott/],
     ["curl-barra", "Curl de bíceps con barra", ["Codos pegados y quietos.", "Sube sin balancearte.", "Baja hasta estirar del todo."], /curl de biceps con barra/],
     ["curl-mancuernas", "Curl de bíceps", ["Codos pegados y quietos.", "Gira la palma hacia arriba al subir.", "Baja hasta estirar del todo."], /curl de biceps/],
-    ["triceps-overhead", "Tríceps por encima de la cabeza en polea", ["De espaldas a la polea, codos junto a la cabeza.", "Estira del todo hacia delante.", "Vuelve despacio sin mover los codos."], /triceps.*(overhead|tras nuca)/],
+    ["triceps-overhead", "Tríceps por encima de la cabeza en polea", ["De espaldas a la polea, codos junto a la cabeza.", "Estira del todo hacia delante.", "Vuelve despacio sin mover los codos."], /triceps.*(overhead|tras nuca|(por encima|sobre) (de )?la cabeza)/],
     ["triceps-tumbado-polea", "Tríceps tumbado en polea", ["Codos apuntando al techo y quietos.", "Estira del todo.", "Vuelve despacio."], /triceps tumbado/],
     ["triceps-cuerda", "Tríceps en polea con cuerda", ["Codos pegados y quietos.", "Abre la cuerda al final.", "Vuelve controlando."], /triceps.*cuerda/],
     ["triceps-polea", "Tríceps en polea", ["Codos pegados al cuerpo y quietos.", "Estira del todo abajo.", "Sube hasta 90° sin mover los hombros."], /triceps en polea/],
@@ -103,6 +103,9 @@
     ["elevacion-piernas", "Abdominal elevando piernas", ["Zona lumbar pegada.", "Sube las piernas sin balanceo.", "Baja despacio."], /elevando piernas/]
   ];
 
+  // Vídeos propios de cada ficha: [archivo en videos/ejercicios, rótulo]
+  var VIDS = {"press-pecho-maquina": [["press-pecho-plano-maquina", ""]], "press-inclinado-maquina": [["press-inclinado-maquina", ""]], "jalon-maquina": [["jalon-maquina-lado", "Agarre amplio, de lado"], ["jalon-maquina-frente", "Agarre amplio, de frente"]], "peso-muerto": [["peso-muerto-topes", "Desde topes (técnica)"]], "low-row": [["remo-bajo-lado", "De lado"], ["remo-bajo-detras", "Por detrás"]], "remo-apoyo-pecho": [["remo-apoyo-prono", "Agarre prono"], ["remo-apoyo-detras", "Por detrás"]], "elevacion-lateral-maquina": [["elevacion-lateral-maquina", ""]], "press-hombro-maquina": [["press-hombro-amplio", "Agarre amplio"], ["press-hombro-neutro", "Agarre neutro"]], "curl-inclinado": [["curl-banco-inclinado", ""]], "triceps-polea": [["triceps-polea-v", "Agarre en V"]], "triceps-overhead": [["triceps-overhead-cuerda", ""]], "belt-squat": [["belt-squat", ""]], "extension-cuadriceps": [["extension-lado", "A una pierna, de lado"], ["extension-frente", "A una pierna, de frente"], ["extension-atras", "A una pierna, inclinado atrás"]], "femoral-sentado": [["femoral-sentado", ""]], "rumano": [["rumano-barra", "Con barra"], ["rumano-kettlebell", "Con kettlebell"], ["rumano-bloques", "Desde bloques"]], "abduccion-sentada": [["abduccion-sentada", ""]], "aduccion": [["aduccion-maquina", ""]]};
+
   function norm(s) {
     return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
       .replace(/^(activacion|circuito):\s*/, "").replace(/\(.*?\)/g, " ").replace(/\s+/g, " ").trim();
@@ -112,7 +115,7 @@
     var k = norm(name);
     if (k in cache) return cache[k];
     var hit = null;
-    for (var i = 0; i < CAT.length; i++) if (CAT[i][3].test(k)) { hit = { id: CAT[i][0], t: CAT[i][1], p: CAT[i][2], v: CAT[i][4] || null }; break; }
+    for (var i = 0; i < CAT.length; i++) if (CAT[i][3].test(k)) { hit = { id: CAT[i][0], t: CAT[i][1], p: CAT[i][2], v: VIDS[CAT[i][0]] || [] }; break; }
     return (cache[k] = hit);
   }
 
@@ -140,9 +143,20 @@
     cs.forEach(function (c) {
       if (multi) kids.push(h("p", { class: "comosub", text: c.t }));
       kids.push(h("ol", { class: "comolist" }, c.p.map(function (t) { return h("li", { text: t }); })));
-      if (c.v) kids.push(h("video", { class: "comovid", src: c.v, muted: "", loop: "", playsinline: "", autoplay: "", preload: "none" }));
+      c.v.forEach(function (m) {
+        if (m[1]) kids.push(h("p", { class: "comosub", text: m[1] }));
+        var vid = h("video", { class: "comovid", src: "videos/ejercicios/" + m[0] + ".mp4", loop: "", playsinline: "", preload: "none" });
+        vid.muted = true; kids.push(vid);
+      });
     });
     var det = h("details", { class: "como" }, kids);
+    // los vídeos solo se cargan y corren con la ficha abierta
+    det.addEventListener("toggle", function () {
+      Array.prototype.forEach.call(det.querySelectorAll("video"), function (v) {
+        if (det.open) { v.muted = true; var p = v.play(); if (p && p.catch) p.catch(function () { v.controls = true; }); }
+        else v.pause();
+      });
+    });
     var seenK = "eyl-como-" + (who || "x"), seen = lsGet(seenK, {}), key = cs.map(function (c) { return c.id; }).join("+");
     if (!seen[key]) { det.open = true; seen[key] = 1; lsSet(seenK, seen); }
     return det;
