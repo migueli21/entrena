@@ -751,6 +751,19 @@
     return base;
   }
   function conVideo() { return !!(ST.PLAN && ST.PLAN.subirConVideo); }
+  // Estancamiento: en las 2 últimas veces apuntadas no se ha superado la fuerza estimada de la anterior a ellas (margen del 1 %).
+  function stalled(ex) {
+    var scores = [];
+    for (var w = UI.w - 1; w >= 0 && scores.length < 3; w--) {
+      var dd = ST.PLAN.semanas[w] && ST.PLAN.semanas[w].dias[UI.d]; if (!dd || isDeload(dd)) continue;
+      var m = dd.ej.filter(function (e) { return e.id === ex.id; })[0] || dd.ej.filter(function (e) { return e.n === ex.n; })[0];
+      var L = ST.LOG[w + "-" + UI.d], E = m && L && L.ej && L.ej[m.id];
+      var done = ((E && E.s) || []).filter(function (S) { return S && parseFloat(S.reps) > 0; });
+      if (done.length) scores.push(done.reduce(function (a, S) { return a + cap(S); }, 0) / done.length);
+    }
+    if (scores.length < 3) return false;
+    var base = scores[2] * 1.01; return scores[0] <= base && scores[1] <= base;
+  }
   function suggestion(ex) {
     var rows = [], min = Infinity, max = 0;
     ex.series.forEach(function (s, si) { var P = prevSet(ex, si), rg = repRange(s.r); if (P && rg) { rows.push({ P: P, rg: rg }); } });
@@ -767,6 +780,10 @@
     if (allTop && conVideo()) return out(1, "📹", "mantén " + (kg ? kgTxt(kg) + " kg" : "el peso") + ". Llegaste arriba del rango: si crees que puedes subir, mándale un vídeo de lado a Miguel con «📤 Enviar vídeo o foto a Miguel» y espera su OK.");
     if (allTop && kg) { var nk = kg + stepKg(kg, ex, kgs); return out(1, "⬆️", "sube de " + kgTxt(kg) + " a " + kgTxt(nk) + " kg y vuelve a " + min + " reps."); }
     if (allTop) return out(1, "⬆️", "llegaste arriba del rango; añade dificultad (más peso o más lento).");
+    if (kg && !isDeload(day()) && stalled(ex)) {
+      var lk = kg - stepKg(kg, ex, kgs);
+      if (lk > 0) return out(1, "🔁", "llevas 3 veces sin mejorar. Revisa descanso y recorrido; si está todo bien, baja de " + kgTxt(kg) + " a " + kgTxt(lk) + " kg y busca " + max + " reps con el RIR de la nota.");
+    }
     if (anyLow) return out(3, "➡️", "mantén " + (kg ? kgTxt(kg) + " kg" : "el peso") + " y busca llegar a " + min + " reps en todas las series.");
     if (isLate(ex)) return out(2, "➕", "mismo peso" + (kg ? " (" + kgTxt(kg) + " kg)" : "") + ", intenta 1 rep más por serie (hasta " + max + "). Va al final y la fatiga pesa, pero aprieta igual.");
     return out(2, "➕", "mismo peso" + (kg ? " (" + kgTxt(kg) + " kg)" : "") + ", intenta 1 rep más por serie (hasta " + max + ").");
