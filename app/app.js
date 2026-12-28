@@ -658,7 +658,7 @@
     "Kelso": [["tkelso", "Reps Kelso al final", "numeric"]]
   };
   function tecInput(obj, key, mode, save, after) {
-    var inp = input({ type: "number", inputmode: mode, min: "0", step: mode === "decimal" ? "0.5" : "1", value: obj[key] || "", oninput: function () { obj[key] = inp.value; if (after) after(); save(); } });
+    var inp = input({ type: mode === "decimal" ? "text" : "number", inputmode: mode, min: "0", step: mode === "decimal" ? "0.5" : "1", value: obj[key] || "", oninput: function () { obj[key] = inp.value.replace(",", "."); if (after) after(); save(); } });
     return inp;
   }
   // Drop set: varias bajadas (S.drops = [{kg, reps}]); la 1.ª se copia también en tkg/treps (registros antiguos)
@@ -915,7 +915,7 @@
         field("Lado", select(["Izquierdo", "Derecho"], S.lado, upd("lado"), "Elige"))
       ]));
       var reps = input({ type: "number", inputmode: "numeric", min: "0", step: "1", value: S.reps || "", placeholder: P ? String(P.reps) : ex.circ ? "reps" : s.r, oninput: function () { upd("reps")(reps.value); } });
-      var kg = input({ type: "number", inputmode: "decimal", min: "0", step: "0.5", value: S.kg || "", placeholder: P && P.kg ? String(P.kg) : "kg", oninput: function () { upd("kg")(kg.value); } });
+      var kg = input({ type: "text", inputmode: "decimal", autocomplete: "off", value: S.kg || "", placeholder: P && P.kg ? String(P.kg) : "kg", oninput: function () { upd("kg")(kg.value.replace(",", ".")); } }); // texto: con type=number el iPhone puede perder la coma (12,5 → 125)
       if (P) {
         var txt = "Semana pasada: " + P.reps + " reps" + (P.kg ? " × " + kgTxt(P.kg) + " kg" : "") + (P.rir !== undefined && P.rir !== "" ? " · RIR " + P.rir : "") + (ex.uni && P.lado ? " · " + P.lado.toLowerCase() : "");
         if (ST.readOnly) row.appendChild(el("p", { class: "prevhint", text: txt }));
