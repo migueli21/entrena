@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1B5E20">
+<title>Tu prueba de movimiento · Entrena Your Life</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#F5F7F3;color:#17211A;font:17px/1.45 -apple-system,Inter,sans-serif}
+header{background:#1B5E20;color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;font-weight:600;font-size:15px}
+main{max-width:480px;margin:0 auto;padding:16px 16px calc(24px + env(safe-area-inset-bottom));text-align:center}
+h1{font-size:24px;margin:8px 0 6px} p{margin:8px 0}
+.pasos{display:flex;gap:6px;margin:0 0 10px} .pasos i{flex:1;height:6px;border-radius:3px;background:#DDE3DA} .pasos i.si{background:#2E7D32}
+.gris{color:#5E6B61;font-size:14px}
+svg{width:100%;max-width:340px;background:#fff;border:1px solid #DDE3DA;border-radius:14px}
+video{width:100%;max-height:34vh;border-radius:12px;background:#000;margin-top:8px}
+.btn{display:block;width:100%;margin:10px 0;padding:15px;border-radius:12px;border:2px solid #2E7D32;background:#2E7D32;color:#fff;font-family:inherit;font-size:17px;font-weight:600;line-height:1.2;cursor:pointer}
+.btn.sec{background:#fff;color:#1B5E20} .btn[disabled]{opacity:.4}
+.dolor{display:flex;gap:8px} .dolor .btn{margin:6px 0;padding:12px 4px;font-size:15px;background:#fff;color:#17211A;border-color:#DDE3DA} .dolor .btn.si{background:#1B5E20;border-color:#1B5E20;color:#fff}
+label.permiso{display:flex;gap:10px;text-align:left;margin:16px 0;font-size:15px} label.permiso input{width:24px;height:24px;flex:0 0 auto;accent-color:#2E7D32}
+ul{text-align:left;padding-left:22px} li{margin:6px 0}
+</style></head><body>
+<header>Entrena Your Life</header>
+<main id="p"></main>
+<script>
+(function () {
+  var SUELO = 'M10 150H190';
+  var M = [
+    { t: 'Sentadilla', como: 'Brazos arriba. Baja despacio todo lo que puedas y sube.', c: [112, 62], l: ['M70 148H96', 'M76 144L106 112L66 108L104 74', 'M104 74L112 46L118 18'], f: 'M42 70V108' },
+    { t: 'Zancada', como: 'Da un paso largo y baja. Primero una pierna y luego la otra.', c: [104, 24], l: ['M132 148H158', 'M138 146L140 108L104 98L104 40', 'M104 46L106 72L108 92'], a: ['M104 98L76 140L40 144L34 150'], f: 'M168 80V120' },
+    { t: 'Rodilla a la pared', como: 'Lleva la rodilla a la pared sin levantar el talón. Las dos piernas.', c: [112, 36], l: ['M112 148H146', 'M118 146L150 106L108 92L110 50', 'M110 60L136 70L156 66'], a: ['M108 92L86 122L54 146'], m: 'M158 20V150', f: 'M122 118H148' },
+    { t: 'Brazos atrás', como: 'Túmbate boca abajo y sube los dos brazos rectos hacia atrás.', c: [158, 136], l: ['M22 146H92H146', 'M142 142L108 124L76 108'], f: 'M112 140Q76 142 62 118' }
+  ];
+  var paso = -1, datos = [{}, {}, {}, {}], permiso = false, p = document.getElementById('p');
+  function el(tag, cls, texto) { var e = document.createElement(tag); if (cls) e.className = cls; if (texto) e.textContent = texto; return e; }
+  function boton(texto, cls, fn) { var b = el('button', 'btn ' + cls, texto); b.type = 'button'; b.onclick = fn; return b; }
+  function dibujo(m) {
+    function t(a, col, w) { return (a || []).map(function (d) { return '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round"/>'; }).join(''); }
+    var d = el('div');
+    d.innerHTML = '<svg viewBox="0 0 200 158" role="img" aria-label="' + m.t + '">' + t([SUELO].concat(m.m || []), '#9AA79C', 3) + t(m.a, '#A5C8A7', 8) + t(m.l, '#1B5E20', 8) +
+      '<circle cx="' + m.c[0] + '" cy="' + m.c[1] + '" r="11" fill="#1B5E20"/><defs><marker id="f" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#C9A227"/></marker></defs>' +
+      '<path d="' + m.f + '" fill="none" stroke="#C9A227" stroke-width="3" marker-end="url(#f)"/></svg>';
+    return d;
+  }
+  function ver(n) { paso = n; pintar(); window.scrollTo(0, 0); }
+  function pintar() {
+    p.innerHTML = '';
+    function pon() { [].forEach.call(arguments, function (x) { p.appendChild(x); }); }
+    if (paso < 0) {
+      pon(el('h1', '', 'Tu prueba de movimiento'), el('p', '', '4 vídeos cortos. Son unos 5 minutos.'));
+      var ul = el('ul');
+      ['Ropa ajustada y sin zapatillas.', 'Móvil apoyado, quieto, a la altura de la cadera.', 'Ponte de lado y que se te vea entero.'].forEach(function (x) { ul.appendChild(el('li', '', x)); });
+      var lab = el('label', 'permiso'), ch = el('input'); ch.type = 'checkbox'; ch.checked = permiso;
+      lab.appendChild(ch); lab.appendChild(el('span', '', 'Doy permiso a mi entrenador para ver mis vídeos y preparar mi entreno.'));
+      var b = boton('Empezar', '', function () { ver(0); }); b.disabled = !permiso;
+      ch.onchange = function () { permiso = ch.checked; b.disabled = !permiso; };
+      pon(ul, lab, b);
+      return;
+    }
+    if (paso === M.length) {
+      pon(el('h1', '', 'Todo listo'), el('p', '', 'Envía tus vídeos. Los revisaré y te diré algo.'));
+      var b2 = boton('Enviar', '', function () { ver(M.length + 1); });
+      pon(b2, boton('Volver', 'sec', function () { ver(M.length - 1); }));
+      return;
+    }
+    if (paso > M.length) {
+      pon(el('h1', '', '¡Hecho!'), el('p', '', 'Cuando revise tus vídeos te aviso.'), el('p', 'gris', 'Esto es una muestra: todavía no se envía nada.'));
+      return;
+    }
+    var m = M[paso], d = datos[paso];
+    var barra = el('div', 'pasos'); M.forEach(function (x, i) { barra.appendChild(el('i', i <= paso ? 'si' : '')); });
+    pon(barra, el('h1', '', m.t), dibujo(m), el('p', '', m.como));
+    var inp = el('input'); inp.type = 'file'; inp.accept = 'video/*'; inp.hidden = true;
+    inp.onchange = function () { var f = inp.files && inp.files[0]; if (!f) return; if (d.url) URL.revokeObjectURL(d.url); d.url = URL.createObjectURL(f); pintar(); };
+    if (d.url) { var v = el('video'); v.src = d.url; v.controls = true; v.playsInline = true; pon(v); }
+    pon(inp, boton(d.url ? 'Cambiar vídeo' : '🎥 Grabar o elegir vídeo', d.url ? 'sec' : '', function () { inp.click(); }));
+    if (d.url) {
+      pon(el('p', '', '¿Te ha molestado algo?'));
+      var fila = el('div', 'dolor');
+      ['No', 'Un poco', 'Sí'].forEach(function (x) { fila.appendChild(boton(x, d.dolor === x ? 'si' : '', function () { d.dolor = x; pintar(); })); });
+      var sig = boton('Siguiente', '', function () { ver(paso + 1); }); sig.disabled = !d.dolor;
+      pon(fila, sig);
+    }
+    if (paso > 0) pon(boton('Volver', 'sec', function () { ver(paso - 1); }));
+  }
+  pintar();
+})();
+</script></body></html>
