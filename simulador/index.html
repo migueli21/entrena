@@ -29,7 +29,7 @@ main { max-width:980px; margin:0 auto; }
 #chips button.activa { background:var(--oro); border-color:var(--oro); color:#1d1600; }
 #avisos { margin:0; padding:0 10px; color:#B3261E; font-size:12.5px; text-align:center; }
 #avisos:not(:empty) { padding-bottom:5px; }
-nav { display:grid; grid-template-columns:repeat(4,1fr); background:#fff; border-bottom:1px solid var(--linea); }
+nav { display:grid; grid-template-columns:repeat(5,1fr); background:#fff; border-bottom:1px solid var(--linea); }
 nav button { border:0; background:none; padding:10px 2px; font-size:14px; border-bottom:3px solid transparent; border-radius:0; text-transform:uppercase; color:var(--gris); }
 nav button.activa { color:var(--v1); border-bottom-color:var(--v2); }
 .panel { padding:10px 14px calc(30px + env(safe-area-inset-bottom)); }
@@ -59,6 +59,22 @@ tr.sel td { background:#FFF6D8; }
 .barra i { display:block; height:100%; background:#D84315; }
 h3 { margin:16px 0 6px; font-size:15px; text-transform:uppercase; color:var(--v1); }
 a { color:var(--v2); }
+#escena.suelta { position:static; }
+.lados { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:6px 0; }
+.lados label { display:flex; flex-direction:column; gap:2px; font-size:13px; min-width:0; }
+.lados input, .lados select { width:100%; min-width:0; }
+.fila select { max-width:100%; }
+h4 { margin:12px 0 4px; font-size:13px; text-transform:uppercase; color:var(--gris); }
+.res { background:#fff; border:1px solid var(--linea); border-left:5px solid var(--linea); border-radius:10px; padding:8px 10px; margin:6px 0; font-size:14px; }
+.res .cab { display:flex; justify-content:space-between; gap:8px; }
+.res.verde { border-left-color:#2E7D32; } .res.amarillo { border-left-color:#C9A227; } .res.rojo { border-left-color:#B3261E; } .res.dolor { border-left-color:#E65100; }
+.res details { margin:4px 0; } .res summary { color:var(--v2); cursor:pointer; }
+.capa-puntos { position:fixed; inset:0; z-index:20; background:var(--fondo); overflow-y:auto; padding:calc(10px + env(safe-area-inset-top)) 12px calc(30px + env(safe-area-inset-bottom)); }
+.hoja { max-width:600px; margin:0 auto; }
+.capa-puntos video { width:100%; max-height:55vh; background:#000; } .capa-puntos input[type=range] { width:100%; height:34px; }
+.foto-puntos { display:block; width:100%; max-height:68vh; touch-action:none; user-select:none; -webkit-user-select:none; }
+.mov { margin:6px 0; text-align:center; } .mov svg { width:100%; max-width:240px; height:auto; background:#fff; border:1px solid var(--linea); border-radius:10px; }
+.mov figcaption { font-size:13px; color:var(--gris); }
 [hidden] { display:none !important; }
 @media (min-width:760px) {
   main { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); grid-template-rows:auto 1fr; align-items:start; }
@@ -91,6 +107,7 @@ a { color:var(--v2); }
   <nav id="pestanas">
     <button data-p="ajustes" class="activa">Ejercicio</button>
     <button data-p="cuerpo">Cuerpo</button>
+    <button data-p="valorar">Valorar</button>
     <button data-p="resultados">Resultados</button>
     <button data-p="comparar">Comparar</button>
   </nav>
@@ -112,6 +129,12 @@ a { color:var(--v2); }
     <div class="fila"><input id="nombrePersona" type="text" placeholder="Nombre o iniciales" autocomplete="off"><button id="guardarPersona">Guardar</button></div>
     <div id="personas"></div>
     <p class="limites">Cómo medir (de perfil, en cm): muslo = de la cadera (trocánter) a la rodilla · pierna = de la rodilla al tobillo · tronco = de la cadera a la base del cuello · brazo = del hombro al codo · antebrazo = del codo a la muñeca. Cambiar una longitud no cambia el peso de cada parte.</p>
+  </section>
+
+  <section id="p-valorar" class="panel" hidden>
+    <p class="nota">Mide la movilidad y mira qué ejercicios le caben con sus medidas (las de «Cuerpo»). Para guardar la ficha, usa «Personas» en «Cuerpo», con iniciales.</p>
+    <div id="valTest"></div>
+    <div id="valResultados"></div>
   </section>
 
   <section id="p-resultados" class="panel" hidden>
@@ -670,6 +693,253 @@ a { color:var(--v2); }
 })(typeof window !== 'undefined' ? window : this);
 </script>
 <script>
+/* Valoración de movilidad: convierte el test en grados y mira qué ejercicios caben. Sin DOM (se prueba con jsc).
+ *
+ * Fiabilidad de las pruebas (PubMed): tobillo, Powden 2015 doi:10.1016/j.math.2015.01.004 · rodilla con móvil,
+ * Mehta 2021 doi:10.1016/j.jbmt.2020.11.021 · cadera en flexión, Nussbaumer 2010 doi:10.1186/1471-2474-11-194 ·
+ * Thomas controlando la pelvis, Vigotsky 2016 doi:10.7717/peerj.2325 · hombro en flexión, Kiatkulanusorn 2023
+ * doi:10.1038/s41598-023-48344-6 · hombro en extensión: SIN COMPROBAR.
+ * Márgenes, valores de «tres niveles», conversión de cm y recorridos objetivo: criterio propio. */
+(function (G) {
+  var EYL = G.EYL = G.EYL || {};
+  var V = EYL.val = {};
+  var RAD = Math.PI / 180;
+
+  V.pruebas = [
+    { id: 'tobillo', nombre: 'Tobillo (dorsiflexión)', como: 'Rodilla a la pared sin levantar el talón. Grados = inclinación de la tibia.',
+      niveles: [28, 38, 46], cm: 'Distancia del dedo gordo a la pared (cm)' },
+    { id: 'rodilla', nombre: 'Rodilla (flexión)', como: 'Boca abajo o de lado, talón hacia el glúteo.',
+      niveles: [120, 135, 150], cm: 'Distancia del talón al glúteo (cm)' },
+    { id: 'caderaFlex', nombre: 'Cadera (flexión)', como: 'Tumbado, rodilla al pecho sin despegar la pelvis.', niveles: [105, 120, 135] },
+    { id: 'caderaExt', nombre: 'Cadera (extensión)', como: 'Thomas modificado, controlando que la pelvis no se mueva.', niveles: [0, 10, 20] },
+    { id: 'hombroFlex', nombre: 'Hombro (flexión)', como: 'Boca arriba, brazo por encima de la cabeza sin arquear la espalda.',
+      niveles: [150, 170, 180], cm: 'Distancia de la muñeca al suelo (cm)' },
+    { id: 'hombroExt', nombre: 'Hombro (extensión)', como: 'Boca abajo, brazo recto hacia atrás.', niveles: [30, 50, 65] }
+  ];
+  V.prueba = function (id) { return V.pruebas.filter(function (x) { return x.id === id; })[0]; };
+
+  V.metodos = { grados: 'Grados', cm: 'Centímetros', foto: 'Foto o vídeo de la prueba', niveles: 'Tres niveles', patron: 'Vídeo de un patrón' };
+  V.margen = { grados: 5, cm: 8, foto: 7, niveles: 10, patron: 7 };
+  V.gestos = [
+    { id: 'sentadilla', nombre: 'Sentadilla profunda', cubre: ['tobillo', 'rodilla', 'caderaFlex'] },
+    { id: 'brazos', nombre: 'Brazos por encima de la cabeza', cubre: ['hombroFlex'] }
+  ];
+
+  function acota(x, a, b) { return Math.max(a, Math.min(b, x)); }
+  /* Centímetros → grados con las longitudes de la persona. Aproximación geométrica propia. */
+  V.deCm = function (id, cm, cuerpo) {
+    var S = cuerpo.seg, H = cuerpo.H, d = cm / 100;
+    if (id === 'tobillo') { // la rótula queda unos 0,03·estatura por delante del centro de la rodilla
+      return Math.asin(acota((d + (1 - EYL.talonAtras) * S.foot.len - 0.03 * H) / S.shank.len, -1, 1)) / RAD;
+    }
+    if (id === 'rodilla') { // del talón a la articulación de la cadera ≈ distancia al glúteo + 0,12·estatura
+      var t = S.thigh.len, s = S.shank.len, D = d + 0.12 * H;
+      return 180 - Math.acos(acota((t * t + s * s - D * D) / (2 * t * s), -1, 1)) / RAD;
+    }
+    if (id === 'hombroFlex') return 180 - Math.asin(acota(d / (S.upperArm.len + S.forearm.len), 0, 1)) / RAD;
+    return NaN;
+  };
+
+  /* Dato de un lado → grados. dato = {metodo, valor} (niveles: 0 limitado, 1 normal, 2 amplio) */
+  V.grados = function (id, dato, cuerpo) {
+    if (!dato || dato.valor === null || dato.valor === undefined || dato.valor === '') return null;
+    var x = +dato.valor;
+    if (!isFinite(x)) return null;
+    if (dato.metodo === 'niveles') x = V.prueba(id).niveles[x];
+    else if (dato.metodo === 'cm') x = V.deCm(id, x, cuerpo);
+    return isFinite(x) ? x : null;
+  };
+
+  /* Resume una prueba: cuenta el lado más limitado. Un vídeo de patrón solo demuestra un mínimo. */
+  V.resumen = function (id, ficha, cuerpo) {
+    if (!ficha) return null;
+    var lados = [];
+    ['izq', 'der'].forEach(function (l) {
+      var d = ficha[l], g = V.grados(id, d, cuerpo);
+      if (g !== null) lados.push({ lado: l, g: g, metodo: d.metodo });
+    });
+    var dolor = +ficha.dolor || 0;
+    if (!lados.length) return dolor ? { grados: null, dolor: dolor } : null;
+    lados.sort(function (a, b) { return a.g - b.g; });
+    var peor = lados[0];
+    return { grados: peor.g, metodo: peor.metodo, margen: V.margen[peor.metodo], minimo: peor.metodo === 'patron', dolor: dolor,
+      asimetria: lados.length === 2 && lados[1].g - lados[0].g >= 10 };
+  };
+
+  /* Grados de movilidad que pide una postura (los mismos sentidos que las pruebas). */
+  V.exigencia = function (sim, piernas) {
+    var out = {}, a = sim.ang, a2 = sim.ang2;
+    function pon(k, x) { out[k] = out[k] === undefined ? x : Math.max(out[k], x); }
+    if (piernas !== false) {
+      [a, a2].forEach(function (s, i) {
+        if (!s) return;
+        var thigh = s.thigh, shank = s.shank, foot = s.foot;
+        // en la pierna de atrás de la zancada el pie va sobre la puntera: no pide dorsiflexión
+        if (i === 0) pon('tobillo', EYL.norm(90 - (shank - foot)));
+        pon('rodilla', EYL.norm(thigh - shank));
+        var cad = EYL.norm(thigh - a.lumbar);
+        pon('caderaFlex', cad); pon('caderaExt', -cad);
+      });
+    }
+    var elev = EYL.norm(a.upperArm - (a.thorax - 180)); // 0 = pegado al costado, + hacia delante
+    if (elev < -90) elev += 360;
+    pon('hombroFlex', elev); pon('hombroExt', -elev);
+    return out;
+  };
+
+  /* Recorrido objetivo de cada ejercicio (criterio propio, a revisar por Miguel).
+   * puntos: extremos del recorrido · libres: detalles de técnica que se pueden elegir · ajustes: en orden de menor a mayor cambio */
+  V.planes = {
+    'sentadilla': { patron: 'Sentadilla', piernas: true, pide: ['tobillo', 'rodilla', 'caderaFlex'],
+      objetivo: 'muslo paralelo', base: { prof: 90, barra: 'alta', alza: 0 }, puntos: [{}], libres: { espinilla: [15, 20, 25, 30, 35, 40, 45] },
+      ajustes: [['barra frontal', { barra: 'frontal' }], ['barra baja', { barra: 'baja' }], ['alza en los talones', { alza: 10 }],
+        ['alza y barra frontal', { alza: 10, barra: 'frontal' }], ['bajar un poco menos (75°)', { prof: 75 }],
+        ['alza y bajar menos (75°)', { prof: 75, alza: 10 }], ['media sentadilla (60°)', { prof: 60, alza: 10 }]] },
+    'prensa': { patron: 'Sentadilla', piernas: true, pide: ['tobillo', 'rodilla', 'caderaFlex'],
+      objetivo: 'bajada al 60 %', base: { flex: 0.6 }, puntos: [{}], libres: { pies: [0.05, 0.12, 0.18, 0.25] },
+      ajustes: [['respaldo más tumbado', { respaldo: 68 }], ['bajar menos (45 %)', { flex: 0.45 }], ['respaldo tumbado y bajar menos (35 %)', { respaldo: 68, flex: 0.35 }]] },
+    'zancada': { patron: 'Una pierna', piernas: true, pide: ['tobillo', 'rodilla', 'caderaFlex', 'caderaExt'],
+      objetivo: 'bajada al 80 %', base: { bajada: 0.8 }, puntos: [{}], libres: { tronco: [10, 25, 35], avance: [0.06, 0.14, 0.2] },
+      ajustes: [['pie de atrás en el suelo', { tipo: 'zancada' }], ['bajar menos (60 %)', { bajada: 0.6 }], ['zancada en el suelo y bajar menos', { tipo: 'zancada', bajada: 0.5 }]] },
+    'peso-muerto': { patron: 'Bisagra', piernas: true, pide: ['tobillo', 'rodilla', 'caderaFlex'],
+      objetivo: 'desde el suelo', base: { subida: 0 }, puntos: [{}], libres: { espinilla: [8, 12, 16, 20], hombros: [0.02, 0.06, 0.1] },
+      ajustes: [['desde bloques bajos', { subida: 0.15 }], ['desde bloques altos', { subida: 0.3 }], ['rumano (hasta media tibia)', { subida: 0.4, espinilla: 3 }]] },
+    'hip-thrust': { patron: 'Bisagra', piernas: true, pide: ['tobillo', 'rodilla', 'caderaFlex', 'caderaExt'],
+      objetivo: 'cadera de abajo a extensión completa', base: {}, puntos: [{ cadera: 0 }, { cadera: 30 }], libres: { pies: [-0.06, 0, 0.08] },
+      ajustes: [['menos recorrido abajo', { puntos: [{ cadera: 0 }, { cadera: 15 }] }], ['sin llegar del todo arriba', { puntos: [{ cadera: 10 }, { cadera: 30 }] }]] },
+    'press-banca': { patron: 'Empuje', piernas: false, pide: ['hombroExt'],
+      objetivo: 'barra al pecho', base: { altura: 0 }, puntos: [{}], libres: { barraX: [0.06, 0.1, 0.16] },
+      ajustes: [['barra más hacia las costillas', { barraX: 0.2 }], ['tope a unos dedos del pecho', { altura: 0.15 }], ['tope más alto', { altura: 0.3 }]] },
+    'press-militar': { patron: 'Empuje', piernas: false, pide: ['hombroFlex'],
+      objetivo: 'de la clavícula a brazos estirados', base: {}, puntos: [{ altura: 0 }, { altura: 1 }], libres: { espalda: [0, 5, 10] },
+      ajustes: [['sin bloquear arriba', { puntos: [{ altura: 0 }, { altura: 0.75 }] }], ['recorrido a media altura', { puntos: [{ altura: 0.15 }, { altura: 0.55 }] }]] },
+    'remo': { patron: 'Tirón', piernas: false, pide: ['hombroFlex', 'hombroExt'],
+      objetivo: 'de brazos colgando a la barra arriba', base: {}, puntos: [{ tiron: 0 }, { tiron: 1 }], libres: { toque: [0.15, 0.35, 0.6] },
+      ajustes: [['sin tocar el cuerpo', { puntos: [{ tiron: 0 }, { tiron: 0.75 }] }]] },
+    'dominada': { patron: 'Tirón', piernas: false, pide: ['hombroFlex', 'hombroExt'],
+      objetivo: 'de brazos estirados a arriba', base: { modo: 'dominada' }, puntos: [{ tiron: 0 }, { tiron: 1 }], libres: {},
+      ajustes: [['jalón en polea', { modo: 'jalon', kg: 40 }], ['jalón sin estirar del todo', { modo: 'jalon', kg: 40, puntos: [{ tiron: 0.25 }, { tiron: 1 }] }]] }
+  };
+
+  function defecto(e) { var p = {}; e.controles.forEach(function (c) { p[c.id] = c.def; }); return p; }
+
+  /* Exigencia de una variante, eligiendo los detalles libres que mejor encajan. */
+  function probar(pers, ej, plan, cambios, rom) {
+    var puntos = cambios.puntos || plan.puntos;
+    var fijos = Object.assign(defecto(ej), plan.base, cambios); delete fijos.puntos;
+    var combos = [{}];
+    Object.keys(plan.libres).forEach(function (k) {
+      if (cambios[k] !== undefined) return;
+      var n = [];
+      combos.forEach(function (c) { plan.libres[k].forEach(function (x) { var d = Object.assign({}, c); d[k] = x; n.push(d); }); });
+      combos = n;
+    });
+    var cu = EYL.cuerpo(pers.sexo, pers.estatura, pers.masa, pers.prop);
+    var mejor = null;
+    combos.forEach(function (libre) {
+      var ex = {}, sims = [], avisos = 0;
+      puntos.forEach(function (pt) {
+        var q = Object.assign({}, fijos, pt, libre);
+        if (ej.equilibrio) q = EYL.equilibrar(pers, ej, q);
+        var r = EYL.simular(pers, ej.modelo(q, cu));
+        avisos += r.avisos.length;
+        var e = V.exigencia(r, plan.piernas);
+        plan.pide.forEach(function (k) { if (e[k] !== undefined) ex[k] = ex[k] === undefined ? e[k] : Math.max(ex[k], e[k]); });
+        sims.push({ r: r, q: q });
+      });
+      var peor = 999, suma = 0;
+      plan.pide.forEach(function (k) {
+        if (!rom[k] || rom[k].grados === null) return;
+        var h = rom[k].grados - ex[k];
+        peor = Math.min(peor, h); suma += Math.min(0, h);
+      });
+      var c = { ex: ex, sims: sims, avisos: avisos, peor: peor, suma: suma };
+      if (!mejor || c.avisos < mejor.avisos || (c.avisos === mejor.avisos && (c.peor > mejor.peor || (c.peor === mejor.peor && c.suma > mejor.suma)))) mejor = c;
+    });
+    return mejor;
+  }
+
+  /* ¿Qué articulaciones no caben? Por debajo de 10° de exigencia no se tiene en cuenta. */
+  function faltan(v, plan, rom, conMargen) {
+    return plan.pide.filter(function (k) {
+      var r = rom[k];
+      if (!r || r.grados === null || v.ex[k] < 10) return false;
+      var h = r.grados - v.ex[k];
+      return conMargen === 1 ? h < r.margen : (conMargen === -1 ? h < -r.margen : h < 0);
+    });
+  }
+
+  function pares(sims) { // el mayor par de cada articulación en los puntos del recorrido
+    var out = {};
+    sims.forEach(function (s) { Object.keys(s.r.art).forEach(function (j) { out[j] = Math.max(out[j] || 0, s.r.art[j].abs); }); });
+    return out;
+  }
+
+  /* estado: verde · amarillo · rojo · medir (faltan datos) · dolor (valorar antes) */
+  V.valorar = function (pers, ej, ficha) {
+    var plan = V.planes[ej.id];
+    if (!plan) return null;
+    var cu = EYL.cuerpo(pers.sexo, pers.estatura, pers.masa, pers.prop);
+    var rom = {}, gestos = ficha.gestos || {};
+    plan.pide.forEach(function (k) { var r = V.resumen(k, (ficha.pruebas || {})[k], cu); if (r) rom[k] = r; });
+
+    var normal = probar(pers, ej, plan, {}, rom);
+    var usa = plan.pide.filter(function (k) { return normal.ex[k] >= 10; });
+    var out = { id: ej.id, nombre: ej.nombre, patron: plan.patron, objetivo: plan.objetivo, exigencia: normal.ex, usa: usa, rom: rom,
+      sim: normal.sims[0].r, q: normal.sims[0].q, pares: pares(normal.sims), ajuste: null, limita: [], medir: [], avisos: [] };
+    usa.forEach(function (k) { if (rom[k] && rom[k].asimetria) out.avisos.push('Diferencia de 10° o más entre lados en ' + V.prueba(k).nombre.toLowerCase() + '.'); });
+
+    var duele = usa.filter(function (k) { return rom[k] && rom[k].dolor > 0; });
+    if (duele.length) { out.estado = 'dolor'; out.limita = duele; return out; }
+
+    var sinDato = usa.filter(function (k) { return !rom[k] || rom[k].grados === null; });
+    if (sinDato.length) {
+      out.estado = 'medir'; out.medir = sinDato;
+      var vistos = V.gestos.filter(function (g) { return gestos[g.id] === 'llega'; });
+      out.orienta = sinDato.every(function (k) { return vistos.some(function (g) { return g.cubre.indexOf(k) >= 0; }); });
+      return out;
+    }
+
+    if (!faltan(normal, plan, rom, 1).length) { out.estado = 'verde'; return out; }
+    var justo = !faltan(normal, plan, rom, -1).length;
+    var cortas = faltan(normal, plan, rom, 0);
+    if (!cortas.length) { out.estado = 'amarillo'; out.limita = faltan(normal, plan, rom, 1); return out; }
+
+    for (var i = 0; i < plan.ajustes.length; i++) {
+      var a = plan.ajustes[i], v = probar(pers, ej, plan, a[1], rom);
+      if (!v.avisos && !faltan(v, plan, rom, 0).length) {
+        out.estado = 'amarillo'; out.ajuste = a[0]; out.limita = cortas; out.sim = v.sims[0].r; out.q = v.sims[0].q; out.pares = pares(v.sims);
+        return out;
+      }
+    }
+    if (justo) { out.estado = 'amarillo'; out.limita = cortas; return out; }
+    // un vídeo de patrón solo demuestra lo que usó: si falta rango, hay que medirlo
+    var soloMinimo = cortas.filter(function (k) { return rom[k].minimo; });
+    if (soloMinimo.length === cortas.length) { out.estado = 'medir'; out.medir = soloMinimo; return out; }
+    out.estado = 'rojo'; out.limita = cortas;
+    return out;
+  };
+
+  /* Ángulos a partir de puntos marcados en una foto o fotograma ({shoulder:{x,y},...}). Sirve en cualquier postura. */
+  function entre(a, b, c, d) { // ángulo (0-180) entre los vectores a→b y c→d
+    var x1 = b.x - a.x, y1 = b.y - a.y, x2 = d.x - c.x, y2 = d.y - c.y;
+    var n = Math.hypot(x1, y1) * Math.hypot(x2, y2);
+    return n ? Math.acos(acota((x1 * x2 + y1 * y2) / n, -1, 1)) / RAD : NaN;
+  }
+  V.puntosDe = {
+    tobillo: ['knee', 'ankle', 'heel', 'toe'], rodilla: ['hip', 'knee', 'ankle'], caderaFlex: ['shoulder', 'hip', 'knee'],
+    caderaExt: ['shoulder', 'hip', 'knee'], hombroFlex: ['hip', 'shoulder', 'elbow'], hombroExt: ['hip', 'shoulder', 'elbow']
+  };
+  V.deFoto = function (id, P) {
+    if (V.puntosDe[id].some(function (k) { return !P[k]; })) return NaN;
+    if (id === 'tobillo') return 90 - entre(P.ankle, P.knee, P.heel, P.toe);
+    if (id === 'rodilla') return entre(P.hip, P.knee, P.knee, P.ankle);
+    if (id === 'caderaFlex' || id === 'caderaExt') return entre(P.shoulder, P.hip, P.hip, P.knee);
+    return entre(P.shoulder, P.hip, P.shoulder, P.elbow);
+  };
+})(typeof window !== 'undefined' ? window : this);
+</script>
+<script>
 /* Hip thrust. Apoyos: pies (dirección de empuje elegida) y espalda en el banco (fuerza libre). */
 EYL.ejercicios.push({
   id: 'hip-thrust', principal: 'hip', nombre: 'Hip thrust', encuadre: [-0.75, 1.45, 1.15],
@@ -715,6 +985,7 @@ EYL.ejercicios.push({
     { id: 'barra', label: 'Posición de la barra', tipo: 'opciones', opciones: [['alta', 'Alta'], ['baja', 'Baja'], ['frontal', 'Frontal']], def: 'alta' },
     { id: 'prof', label: 'Profundidad (muslo)', min: 0, max: 115, paso: 1, def: 92, unidad: '°' },
     { id: 'espinilla', label: 'Rodillas adelante (tibia)', min: 0, max: 45, paso: 1, def: 30, unidad: '°' },
+    { id: 'alza', label: 'Alza en los talones', min: 0, max: 15, paso: 1, def: 0, unidad: '°' },
     { id: 'tronco', label: 'Tronco inclinado', min: -15, max: 95, paso: 1, def: 40, unidad: '°', auto: true }
   ],
   asas: [{ punto: 'hip', params: ['prof', 'espinilla'] }, { punto: 'knee', params: ['espinilla'] }],
@@ -726,7 +997,7 @@ EYL.ejercicios.push({
     return {
       pose: {
         root: { joint: 'ankle', x: 0, y: c.tobillo },
-        angles: { shank: 90 - p.espinilla, thigh: 90 + p.prof, lumbar: tr, thorax: tr, head: Math.min(90, tr + 20) },
+        angles: { foot: -(p.alza || 0), shank: 90 - p.espinilla, thigh: 90 + p.prof, lumbar: tr, thorax: tr, head: Math.min(90, tr + 20) },
         ik: [{ a: 'shoulder', mid: 'elbow', end: 'grip', target: barra, bend: frontal ? -1 : 1 }]
       },
       cargas: [{ tipo: 'peso', at: barra, kg: p.kg, disco: true }],
@@ -1549,7 +1820,7 @@ EYL.ejercicios.push({
   var PARTES = [['muslo', 'Muslo', ['thigh']], ['pierna', 'Pierna', ['shank']], ['tronco', 'Tronco', ['lumbar', 'thorax']],
     ['brazo', 'Brazo', ['upperArm']], ['antebrazo', 'Antebrazo', ['forearm']], ['pie', 'Pie', ['foot']]];
   function cm(per, segs) { var c = cuerpoDe(per); return segs.reduce(function (a, s) { return a + c.seg[s].len; }, 0) * 100; }
-  function cambiaCuerpo() { guardar('cuerpo', pers); pintar(); }
+  function cambiaCuerpo() { guardar('cuerpo', pers); pintar(); if (EYL.app.alMostrar) EYL.app.alMostrar(); }
   function crearCuerpo() {
     var c = $('cuerpoControles'); c.innerHTML = '';
     var sx = el('div', { 'class': 'botones' });
@@ -1603,7 +1874,7 @@ EYL.ejercicios.push({
     Object.keys(l).forEach(function (nm) {
       var f = el('div', { 'class': 'fila' });
       var a = el('button', {}, esc(nm));
-      a.onclick = function () { pers = copia(l[nm]); pers.prop = Object.assign({}, MEDIA, pers.prop); crearCuerpo(); cambiaCuerpo(); };
+      a.onclick = function () { pers = copia(l[nm]); pers.prop = Object.assign({}, MEDIA, pers.prop); crearCuerpo(); cambiaCuerpo(); if (EYL.app.alCambiarPersona) EYL.app.alCambiarPersona(); };
       var x = el('button', {}, 'Borrar');
       x.onclick = function () { if (confirm('¿Borrar a «' + nm + '» de este dispositivo?')) { delete l[nm]; guardar('personas', l); listaPersonas(); } };
       f.appendChild(a); f.appendChild(x); c.appendChild(f);
@@ -1654,6 +1925,13 @@ EYL.ejercicios.push({
   $('fijarA').onclick = function () { refA = copia(pers); guardar('refA', refA); $('verFantasma').checked = true; pintar(); };
   $('quitarA').onclick = function () { refA = null; guardar('refA', null); pintar(); };
 
+  // lo que usa la pestaña «Valorar»
+  EYL.app = {
+    pers: function () { return pers; },
+    guardar: function () { guardar('cuerpo', pers); },
+    abrir: function (id, q) { cambiarEjercicio(id, copia(q)); document.querySelector('[data-p=ajustes]').click(); auto = false; $('auto').checked = false; pintar(); window.scrollTo(0, 0); }
+  };
+
   /* ---------- arranque ---------- */
   EYL.ejercicios.forEach(function (e) { $('ejercicio').appendChild(el('option', { value: e.id }, e.nombre)); });
   $('ejercicio').onchange = function () { cambiarEjercicio(this.value); };
@@ -1664,14 +1942,361 @@ EYL.ejercicios.push({
   $('pestanas').onclick = function (ev) {
     var b = ev.target.closest('button'); if (!b) return;
     [].forEach.call(this.children, function (x) { x.className = x === b ? 'activa' : ''; });
-    ['ajustes', 'cuerpo', 'resultados', 'comparar'].forEach(function (n) { $('p-' + n).hidden = n !== b.dataset.p; });
+    ['ajustes', 'cuerpo', 'valorar', 'resultados', 'comparar'].forEach(function (n) { $('p-' + n).hidden = n !== b.dataset.p; });
+    $('escena').classList.toggle('suelta', b.dataset.p === 'valorar'); // en el test la figura no se queda fija
     pintar();
+    if (b.dataset.p === 'valorar' && EYL.app.alMostrar) EYL.app.alMostrar();
   };
   window.addEventListener('resize', pintar);
   crearCuerpo();
   listaPersonas();
   var inicial = leer('ultimo', 'sentadilla');
   cambiarEjercicio(porId(inicial) ? inicial : 'sentadilla');
+})();
+</script>
+<script>
+/* Pestaña «Valorar» y herramienta de puntos sobre foto o vídeo. La foto y el vídeo no salen del dispositivo ni se guardan. */
+(function () {
+  var V = EYL.val, app = EYL.app;
+  var $ = function (id) { return document.getElementById(id); };
+  function h(tag, a, hijos) {
+    var e = document.createElement(tag);
+    Object.keys(a || {}).forEach(function (k) {
+      if (k === 'text') e.textContent = a[k];
+      else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), a[k]);
+      else if (a[k] !== false && a[k] !== null && a[k] !== undefined) e.setAttribute(k, a[k] === true ? '' : a[k]);
+    });
+    (hijos || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return e;
+  }
+  function sel(opciones, valor, alCambiar, etiqueta) {
+    var s = h('select', { 'aria-label': etiqueta });
+    opciones.forEach(function (o) { s.appendChild(h('option', { value: o[0], text: o[1] })); });
+    s.value = valor; s.onchange = function () { alCambiar(s.value); };
+    return s;
+  }
+  function ficha() {
+    var p = app.pers();
+    if (!p.val) p.val = { pruebas: {}, gestos: {} };
+    return p.val;
+  }
+  function prueba(id) { var f = ficha(); if (!f.pruebas[id]) f.pruebas[id] = { metodo: 'grados', dolor: 0 }; return f.pruebas[id]; }
+  var LADOS = [['izq', 'Izquierdo'], ['der', 'Derecho']];
+
+  /* Dibujos propios de cada movimiento (de perfil). c = cabeza, l = líneas del cuerpo, a = la pierna o brazo de atrás,
+   * m = muebles (suelo, pared, camilla), f = flecha del movimiento. */
+  var SUELO = 'M10 150H190';
+  var DIBUJOS = {
+    sentadilla: { c: [112, 62], l: ['M70 148H96', 'M76 144L106 112L66 108L104 74', 'M104 74L112 46L118 18'], m: [SUELO], f: 'M42 70V108' },
+    bisagra: { c: [146, 60], l: ['M84 148H108', 'M90 146L94 108L76 78L134 66', 'M132 67L134 96L134 120'], m: [SUELO], f: 'M50 78H32' },
+    zancadaD: { c: [96, 24], l: ['M132 148H158', 'M138 146L140 106L96 96L96 40', 'M96 46L98 72L100 92'], a: ['M96 96L76 134L42 144L36 150'], m: [SUELO], f: 'M168 80V118' },
+    zancadaA: { c: [104, 24], l: ['M132 148H158', 'M138 146L140 108L104 98L104 40', 'M104 46L106 72L108 92'], a: ['M104 98L76 140L40 144L34 150'], m: [SUELO], f: 'M84 100Q66 112 62 128' },
+    brazos: { c: [108, 46], l: ['M96 148H120', 'M102 146V106V62', 'M102 62L102 34L102 10'], m: [SUELO], f: 'M140 62Q142 28 118 14' },
+    atras: { c: [156, 102], l: ['M30 116H92H144', 'M140 114L104 98L74 82'], m: ['M20 124H176', 'M34 124V150', 'M162 124V150', SUELO], f: 'M98 112Q70 110 62 90' },
+    tobillo: { c: [112, 36], l: ['M112 148H146', 'M118 146L150 106L108 92L110 50', 'M110 60L136 70L156 66'], a: ['M108 92L86 122L54 146'], m: ['M158 20V150', SUELO], f: 'M126 118H150' },
+    rodilla: { c: [160, 106], l: ['M36 114H90H146', 'M90 114L42 114', 'M146 114L128 118L100 112'], a: ['M42 114L70 84'], m: ['M20 124H176', 'M34 124V150', 'M162 124V150', SUELO], f: 'M40 92Q52 74 76 76' },
+    caderaFlex: { c: [162, 108], l: ['M20 116H100H148', 'M100 116L74 76L108 84'], m: ['M20 124H176', 'M34 124V150', 'M162 124V150', SUELO], f: 'M52 96Q58 68 92 62' },
+    caderaExt: { c: [166, 80], l: ['M92 92L128 90H152', 'M92 92L68 50L94 62'], a: ['M92 92L56 100L50 134'], m: ['M76 100H180', 'M84 100V150', 'M168 100V150', SUELO], f: 'M36 96V124' },
+    hombroFlex: { c: [138, 108], l: ['M30 116H92H126', 'M30 116L20 116', 'M126 114L156 116L184 116'], a: ['M92 116L68 98L50 120'], m: ['M14 124H192', 'M34 124V150', 'M170 124V150', SUELO], f: 'M128 80Q164 72 178 100' }
+  };
+  DIBUJOS.hombroExt = DIBUJOS.atras;
+  var SOBRE = { tobillo: 'Rodilla a la pared, talón en el suelo', sentadilla: 'Baja todo lo que puedas con los brazos arriba', bisagra: 'Cadera atrás, espalda recta',
+    zancadaD: 'Zancada larga: baja despacio', zancadaA: 'La pierna de atrás, estirada hacia atrás', brazos: 'Sube los brazos sin arquear la espalda', atras: 'Boca abajo, sube los brazos rectos',
+    rodilla: 'Talón hacia el glúteo', caderaFlex: 'Rodilla al pecho', caderaExt: 'En el borde de la camilla, deja caer una pierna', hombroFlex: 'Lleva el brazo por encima de la cabeza', hombroExt: 'Boca abajo, sube el brazo recto' };
+  function dibujo(clave) {
+    var d = DIBUJOS[clave];
+    function t(lista, color, w) { return (lista || []).map(function (x) { return '<path d="' + x + '" fill="none" stroke="' + color + '" stroke-width="' + w + '" stroke-linecap="round" stroke-linejoin="round"/>'; }).join(''); }
+    var fig = h('figure', { 'class': 'mov' });
+    fig.innerHTML = '<svg viewBox="0 0 200 158" role="img" aria-label="' + SOBRE[clave] + '">' + t(d.m, '#9AA79C', 3) + t(d.a, '#A5C8A7', 8) + t(d.l, '#1B5E20', 8) +
+      '<circle cx="' + d.c[0] + '" cy="' + d.c[1] + '" r="11" fill="#1B5E20"/>' +
+      '<defs><marker id="punta" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#C9A227"/></marker></defs>' +
+      t([d.f], '#C9A227', 3).replace('<path ', '<path marker-end="url(#punta)" ') + '</svg><figcaption>' + SOBRE[clave] + '</figcaption>';
+    return fig;
+  }
+
+  function guarda() { app.guardar(); pintarResultados(); }
+
+  function tarjetaPrueba(t) {
+    var d = prueba(t.id);
+    var caja = h('div', { 'class': 'carga', 'data-prueba': t.id });
+    caja.appendChild(h('strong', { text: t.nombre }));
+    caja.appendChild(h('div', { 'class': 'limites', text: t.como }));
+    caja.appendChild(h('details', {}, [h('summary', { text: 'Ver cómo es' }), dibujo(t.id)]));
+    var metodos = [['grados', 'Grados'], ['niveles', 'Tres niveles']];
+    if (t.cm) metodos.splice(1, 0, ['cm', 'Centímetros']);
+    metodos.push(['foto', 'Foto o vídeo']);
+    if (d.metodo === 'patron') metodos.push(['patron', 'Vídeo de patrón']);
+    caja.appendChild(h('div', { 'class': 'fila' }, [h('span', { text: 'Puntuar con' }), sel(metodos, d.metodo, function (x) {
+      d.metodo = x; delete d.izq; delete d.der; refrescaTarjeta(t); guarda();
+    }, 'Cómo puntuar ' + t.nombre)]));
+    if (d.metodo === 'cm') caja.appendChild(h('div', { 'class': 'limites', text: t.cm + '. Conversión aproximada.' }));
+    var fila = h('div', { 'class': 'lados' });
+    LADOS.forEach(function (l) {
+      var dato = d[l[0]], campo;
+      function pon(v) { if (v === '') delete d[l[0]]; else d[l[0]] = { metodo: d.metodo, valor: +v }; lectura(); guarda(); }
+      if (d.metodo === 'niveles') {
+        campo = sel([['', '—'], ['0', 'Limitado (' + t.niveles[0] + '°)'], ['1', 'Normal (' + t.niveles[1] + '°)'], ['2', 'Amplio (' + t.niveles[2] + '°)']],
+          dato ? String(dato.valor) : '', pon, t.nombre + ' ' + l[1]);
+      } else {
+        campo = h('input', { type: 'number', inputmode: 'decimal', step: 'any', 'aria-label': t.nombre + ' ' + l[1], value: dato ? dato.valor : null });
+        campo.oninput = function () { pon(campo.value === '' || !isFinite(+campo.value) ? '' : campo.value); };
+        if (d.metodo === 'foto' || d.metodo === 'patron') campo.readOnly = true;
+      }
+      var nota = h('span', { 'class': 'limites' });
+      fila.appendChild(h('label', {}, [h('span', { text: l[1] + (d.metodo === 'niveles' ? '' : d.metodo === 'cm' ? ' (cm)' : ' (°)') }), campo, nota]));
+      function lectura() {
+        var c = EYL.cuerpo(app.pers().sexo, app.pers().estatura, app.pers().masa, app.pers().prop);
+        var g = d.metodo === 'cm' ? V.grados(t.id, d[l[0]], c) : null;
+        nota.textContent = g === null ? '' : '≈ ' + Math.round(g) + '°';
+      }
+      lectura();
+    });
+    caja.appendChild(fila);
+    if (d.metodo === 'foto') caja.appendChild(h('button', { text: 'Marcar puntos en foto o vídeo', onclick: function () { abrirPuntos(t.id); } }));
+    var dolores = []; for (var i = 0; i <= 10; i++) dolores.push([String(i), i === 0 ? '0 · sin dolor' : String(i)]);
+    caja.appendChild(h('div', { 'class': 'fila' }, [h('span', { text: 'Dolor' }), sel(dolores, String(d.dolor || 0), function (x) { d.dolor = +x; guarda(); }, 'Dolor en ' + t.nombre)]));
+    return caja;
+  }
+  function refrescaTarjeta(t) {
+    var vieja = document.querySelector('[data-prueba="' + t.id + '"]');
+    if (vieja) vieja.replaceWith(tarjetaPrueba(t));
+  }
+
+  function crear() {
+    var c = $('valTest'); c.innerHTML = '';
+    c.appendChild(h('h3', { text: 'Primer vistazo (opcional)' }));
+    V.gestos.forEach(function (g) {
+      c.appendChild(h('div', { 'class': 'fila' }, [h('span', { text: g.nombre }), sel([['', '—'], ['llega', 'Llega'], ['compensa', 'Compensa'], ['no', 'No llega']],
+        ficha().gestos[g.id] || '', function (x) { ficha().gestos[g.id] = x; guarda(); }, g.nombre)]));
+    });
+    c.appendChild(h('h3', { text: 'Test de movilidad' }));
+    c.appendChild(h('div', { 'class': 'botones' }, [h('button', { text: '🎥 Vídeo de un patrón', onclick: function () { abrirPuntos(null); } }),
+      h('button', { text: 'Test en blanco', onclick: function () { if (confirm('¿Borrar los datos del test en pantalla?')) { app.pers().val = null; app.guardar(); crear(); } } })]));
+    V.pruebas.forEach(function (t) { c.appendChild(tarjetaPrueba(t)); });
+    pintarResultados();
+  }
+
+  var ESTADO = { verde: ['🟢', 'Le cabe'], amarillo: ['🟡', 'Con cuidado'], rojo: ['🔴', 'No llega'], medir: ['⚪', 'Falta medir'], dolor: ['🟠', 'Valorar antes (dolor)'] };
+  var ORDEN = ['verde', 'amarillo', 'medir', 'dolor', 'rojo'];
+  var objetivo = 'hip', pendiente = null;
+  var CORTO = { tobillo: 'tobillo', rodilla: 'rodilla', caderaFlex: 'flexión de cadera', caderaExt: 'extensión de cadera', hombroFlex: 'flexión de hombro', hombroExt: 'extensión de hombro' };
+  function lista(a) { return a.map(function (k) { return CORTO[k]; }).join(', '); }
+
+  function pintarResultados() {
+    clearTimeout(pendiente);
+    pendiente = setTimeout(function () {
+      var c = $('valResultados'); if (!c || $('p-valorar').hidden) return;
+      var f = ficha(), per = app.pers();
+      var res = EYL.ejercicios.map(function (e) { return V.valorar(per, e, f); }).filter(Boolean);
+      var abiertos = {}; [].forEach.call(c.querySelectorAll('details[open]'), function (d) { abiertos[d.dataset.id] = true; });
+      c.innerHTML = '';
+      c.appendChild(h('h3', { text: 'Resultado' }));
+      c.appendChild(h('div', { 'class': 'fila' }, [h('span', { text: 'Ordenar por trabajo de' }), sel([['hip', 'Cadera'], ['knee', 'Rodilla'], ['shoulder', 'Hombro']], objetivo,
+        function (x) { objetivo = x; pintarResultados(); }, 'Objetivo')]));
+      function par(r) { return r.pares[objetivo] || 0; }
+      var patrones = [];
+      res.forEach(function (r) { if (patrones.indexOf(r.patron) < 0) patrones.push(r.patron); });
+      patrones.forEach(function (pt) {
+        c.appendChild(h('h4', { text: pt }));
+        res.filter(function (r) { return r.patron === pt; }).sort(function (a, b) {
+          return ORDEN.indexOf(a.estado) - ORDEN.indexOf(b.estado) || par(b) - par(a);
+        }).forEach(function (r) {
+          var e = ESTADO[r.estado], txt;
+          if (r.estado === 'verde') txt = 'Versión normal (' + r.objetivo + '), con margen.';
+          else if (r.estado === 'amarillo') txt = r.ajuste ? 'Con ajuste: ' + r.ajuste + '. Limita: ' + lista(r.limita) + '.' : 'Cabe justo en ' + lista(r.limita) + '.';
+          else if (r.estado === 'rojo') txt = 'Limita: ' + lista(r.limita) + '. Ningún ajuste lo mete en su rango.';
+          else if (r.estado === 'medir') txt = (r.orienta ? 'Por el primer vistazo parece que sí. ' : '') + 'Mide: ' + lista(r.medir) + '.';
+          else txt = 'Dolor en ' + lista(r.limita) + '.';
+          var det = h('details', { 'data-id': r.id }, [h('summary', { text: 'Por qué' })]);
+          if (abiertos[r.id]) det.open = true;
+          var filas = r.usa.map(function (k) {
+            var m = r.rom[k];
+            return h('tr', {}, [h('td', { text: CORTO[k] }), h('td', { 'class': 'n', text: Math.round(r.exigencia[k]) + '°' }),
+              h('td', { 'class': 'n', text: m && m.grados !== null ? Math.round(m.grados) + '° (±' + m.margen + ')' : '—' }),
+              h('td', { text: m && m.grados !== null ? V.metodos[m.metodo] : '' })]);
+          });
+          det.appendChild(h('table', {}, [h('tr', {}, [h('th', { text: 'Articulación' }), h('th', { text: 'Pide' }), h('th', { text: 'Tiene' }), h('th', { text: 'Medido con' })])].concat(filas)));
+          c.appendChild(h('div', { 'class': 'res ' + r.estado }, [
+            h('div', { 'class': 'cab' }, [h('strong', { text: e[0] + ' ' + r.nombre }), h('span', { 'class': 'limites', text: par(r) ? Math.round(par(r)) + ' Nm' : '' })]),
+            h('div', { text: e[1] + '. ' + txt }),
+            r.avisos.length ? h('div', { 'class': 'limites', text: r.avisos.join(' ') }) : null,
+            r.usa.length ? det : h('div', { 'class': 'limites', text: 'No depende de este test.' }),
+            h('button', { text: 'Ver en la figura', onclick: function () { app.abrir(r.id, r.q); } })]));
+        });
+      });
+      c.appendChild(h('p', { 'class': 'limites', text: 'Orientativo: compara un test sin carga con una postura con carga, solo de perfil. Confírmalo viendo a la persona. Los márgenes, los tres niveles, la conversión de centímetros y los recorridos objetivo son criterio propio. La curl de bíceps no aparece: este test no lo condiciona.' }));
+    }, 60);
+  }
+
+  /* ---------- puntos sobre foto o vídeo ---------- */
+  var MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  var MODELO = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
+  var detector = null;
+  function cargaDetector() {
+    if (!detector) {
+      detector = import(MP + '/vision_bundle.mjs').then(function (v) {
+        return v.FilesetResolver.forVisionTasks(MP + '/wasm').then(function (fs) {
+          return v.PoseLandmarker.createFromOptions(fs, { baseOptions: { modelAssetPath: MODELO, delegate: 'CPU' }, runningMode: 'IMAGE', numPoses: 1 });
+        });
+      });
+      detector.catch(function () { detector = null; });
+    }
+    return detector;
+  }
+  var NOMBRE = { shoulder: 'Hombro', elbow: 'Codo', hip: 'Cadera', knee: 'Rodilla', ankle: 'Tobillo', heel: 'Talón', toe: 'Punta del pie' };
+  var INDICE = { shoulder: 11, elbow: 13, hip: 23, knee: 25, ankle: 27, heel: 29, toe: 31 };
+  var INICIO = { shoulder: [0.5, 0.25], elbow: [0.66, 0.36], hip: [0.45, 0.52], knee: [0.62, 0.66], ankle: [0.52, 0.85], heel: [0.46, 0.9], toe: [0.66, 0.91] };
+  var PATRONES = [['sentadilla', 'Sentadilla profunda', ['tobillo', 'rodilla', 'caderaFlex']], ['bisagra', 'Bisagra de cadera', ['caderaFlex']],
+    ['zancadaD', 'Zancada: pierna de delante', ['tobillo', 'rodilla', 'caderaFlex']], ['zancadaA', 'Zancada: pierna de atrás', ['caderaExt']],
+    ['brazos', 'Brazos por encima de la cabeza', ['hombroFlex']], ['atras', 'Brazos hacia atrás', ['hombroExt']]];
+
+  function abrirPuntos(idPrueba) {
+    var patron = PATRONES[0], lado = 'ambos', url = null, puntos = null, ancho = 0, alto = 0, foto = null, activo = null, cerrado = false;
+    var capa = h('div', { 'class': 'capa-puntos', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Marcar puntos' });
+    var hoja = h('div', { 'class': 'hoja' }); capa.appendChild(hoja);
+    function cierra() { cerrado = true; if (url) URL.revokeObjectURL(url); capa.remove(); document.body.style.overflow = ''; }
+    document.body.appendChild(capa); document.body.style.overflow = 'hidden';
+    var cuerpo = h('div');
+    hoja.appendChild(h('div', { 'class': 'fila' }, [h('strong', { text: idPrueba ? V.prueba(idPrueba).nombre : 'Vídeo de un patrón', style: 'flex:1' }),
+      h('button', { text: 'Cerrar', onclick: cierra })]));
+    if (!idPrueba) hoja.appendChild(sel(PATRONES.map(function (p) { return [p[0], p[1]]; }), patron[0], function (x) {
+      patron = PATRONES.filter(function (p) { return p[0] === x; })[0]; referencia(); if (puntos) { dibuja(); medidas(); }
+    }, 'Patrón'));
+    hoja.appendChild(h('p', { 'class': 'limites', text: 'Graba de perfil, con el móvil quieto a la altura de la cadera y el cuerpo entero. La imagen no sale del móvil ni se guarda.' }));
+    var guia = h('div');
+    function referencia() { guia.innerHTML = ''; guia.appendChild(dibujo(idPrueba || patron[0])); }
+    referencia(); hoja.appendChild(guia);
+    var archivo = h('input', { type: 'file', accept: 'video/*,image/*', 'aria-label': 'Elegir foto o vídeo' });
+    hoja.appendChild(archivo); hoja.appendChild(cuerpo);
+    function ids() { return idPrueba ? [idPrueba] : patron[2]; }
+    function necesarios() {
+      var n = []; ids().forEach(function (i) { V.puntosDe[i].forEach(function (k) { if (n.indexOf(k) < 0) n.push(k); }); });
+      return n;
+    }
+
+    archivo.onchange = function () {
+      var f = archivo.files && archivo.files[0]; if (!f) return;
+      if (url) URL.revokeObjectURL(url);
+      url = URL.createObjectURL(f); cuerpo.innerHTML = ''; puntos = null;
+      if (/^image\//.test(f.type)) {
+        var img = new Image();
+        img.onload = function () { fotograma(img, img.naturalWidth, img.naturalHeight); };
+        img.onerror = function () { cuerpo.textContent = 'No se puede leer esta imagen.'; };
+        img.src = url;
+        return;
+      }
+      var v = h('video', { src: url, playsinline: true, muted: true, preload: 'auto' }); v.muted = true;
+      var r = h('input', { type: 'range', min: 0, max: 0, step: 0.02, value: 0, 'aria-label': 'Momento del vídeo' });
+      var usar = h('button', { text: 'Usar este momento', disabled: true });
+      v.addEventListener('loadedmetadata', function () { r.max = v.duration; v.currentTime = 0.01; });
+      v.addEventListener('loadeddata', function () { usar.disabled = false; });
+      v.addEventListener('error', function () { cuerpo.textContent = 'Este móvil no puede abrir el vídeo.'; });
+      r.oninput = function () { v.currentTime = +r.value; };
+      usar.onclick = function () { if (v.videoWidth) fotograma(v, v.videoWidth, v.videoHeight); };
+      cuerpo.appendChild(h('p', { text: 'Para el vídeo en el punto de máximo recorrido.' }));
+      [v, r, usar].forEach(function (x) { cuerpo.appendChild(x); });
+      v.load();
+    };
+
+    function fotograma(fuente, w, hh) {
+      var k = Math.min(1, 1280 / Math.max(w, hh));
+      foto = document.createElement('canvas'); ancho = foto.width = Math.round(w * k); alto = foto.height = Math.round(hh * k);
+      foto.getContext('2d').drawImage(fuente, 0, 0, ancho, alto);
+      puntos = {};
+      Object.keys(INICIO).forEach(function (n) { puntos[n] = { x: INICIO[n][0] * ancho, y: INICIO[n][1] * alto }; });
+      editor('Buscando el esqueleto… puedes ir colocando los puntos a mano.');
+      var tocado = puntos;
+      cargaDetector().then(function (d) {
+        if (cerrado || puntos !== tocado || puntos.movido) return;
+        var res = d.detect(foto), p = res.landmarks && res.landmarks[0];
+        if (!p) return estado('No se ha encontrado a nadie: coloca los puntos a mano.');
+        function vis(des) { return Object.keys(INDICE).reduce(function (a, n) { return a + (p[INDICE[n] + des].visibility || 0); }, 0); }
+        var des = vis(1) > vis(0) ? 1 : 0;
+        Object.keys(INDICE).forEach(function (n) { var q = p[INDICE[n] + des]; puntos[n] = { x: q.x * ancho, y: q.y * alto }; });
+        dibuja(); estado('Puntos colocados solos: revísalos y corrige los que fallen.');
+      }).catch(function () { if (!cerrado) estado('Sin detección automática (hace falta conexión): coloca los puntos a mano.'); });
+    }
+
+    var svg, aviso, tabla, revisado, boton;
+    function estado(t) { if (aviso) aviso.textContent = t; }
+    function editor(texto) {
+      cuerpo.innerHTML = '';
+      aviso = h('p', { 'class': 'limites', text: texto, 'aria-live': 'polite' });
+      svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 ' + ancho + ' ' + alto); svg.setAttribute('class', 'foto-puntos'); svg.setAttribute('id', 'fotoPuntos');
+      tabla = h('div');
+      [aviso, svg, tabla].forEach(function (x) { cuerpo.appendChild(x); });
+      var fondo = foto.toDataURL('image/jpeg', 0.85);
+      function xy(ev) { var q = svg.createSVGPoint(); q.x = ev.clientX; q.y = ev.clientY; return q.matrixTransform(svg.getScreenCTM().inverse()); }
+      svg.dataset.fondo = fondo;
+      svg.addEventListener('pointerdown', function (ev) {
+        var t = xy(ev), mejor = null, d = 44 / svg.getScreenCTM().a;
+        necesarios().forEach(function (n) { var x = Math.hypot(puntos[n].x - t.x, puntos[n].y - t.y); if (x < d) { d = x; mejor = n; } });
+        if (!mejor) return;
+        activo = { n: mejor, dx: puntos[mejor].x - t.x, dy: puntos[mejor].y - t.y };
+        svg.setPointerCapture(ev.pointerId); ev.preventDefault();
+      });
+      svg.addEventListener('pointermove', function (ev) {
+        if (!activo) return;
+        var t = xy(ev); puntos[activo.n] = { x: t.x + activo.dx, y: t.y + activo.dy }; puntos.movido = true;
+        estado(NOMBRE[activo.n]); dibuja(); medidas();
+      });
+      ['pointerup', 'pointercancel'].forEach(function (n) { svg.addEventListener(n, function () { activo = null; }); });
+      dibuja(); medidas();
+    }
+    function dibuja() {
+      var n = necesarios(), r = Math.max(ancho, alto) / 90;
+      var s = '<image href="' + svg.dataset.fondo + '" width="' + ancho + '" height="' + alto + '"/>';
+      [['shoulder', 'elbow'], ['shoulder', 'hip'], ['hip', 'knee'], ['knee', 'ankle'], ['heel', 'toe']].forEach(function (l) {
+        if (n.indexOf(l[0]) < 0 || n.indexOf(l[1]) < 0) return;
+        var a = puntos[l[0]], b = puntos[l[1]];
+        s += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="#00e676" stroke-width="' + r / 3 + '"/>';
+      });
+      n.forEach(function (k) {
+        var p = puntos[k];
+        s += '<circle cx="' + p.x + '" cy="' + p.y + '" r="' + r + '" fill="none" stroke="#ffd740" stroke-width="' + r / 3 + '"/><circle cx="' + p.x + '" cy="' + p.y + '" r="' + r / 6 + '" fill="#ffd740"/>';
+        s += '<text x="' + (p.x + r * 1.3) + '" y="' + p.y + '" font-size="' + r * 1.6 + '" fill="#fff" stroke="#000" stroke-width="' + r / 3 + '" paint-order="stroke">' + NOMBRE[k] + '</text>';
+      });
+      svg.innerHTML = s;
+    }
+    function medidas() {
+      var marcados = {};
+      if (tabla.childNodes.length) [].forEach.call(tabla.querySelectorAll('input[data-id]'), function (i) { marcados[i.dataset.id] = i.checked; });
+      var yaRevisado = revisado && tabla.contains(revisado) && revisado.checked;
+      tabla.innerHTML = '';
+      ids().forEach(function (id) {
+        var g = V.deFoto(id, puntos);
+        var i = h('input', { type: 'checkbox', 'data-id': id }); i.checked = marcados[id] !== false;
+        tabla.appendChild(h('label', { 'class': 'linea' }, [i, ' ' + V.prueba(id).nombre + ': ', h('strong', { text: Math.round(g) + '°' })]));
+      });
+      tabla.appendChild(h('div', { 'class': 'fila' }, [h('span', { text: 'Lado' }), sel([['ambos', 'Los dos'], ['izq', 'Izquierdo'], ['der', 'Derecho']], lado, function (x) { lado = x; }, 'Lado')]));
+      revisado = h('input', { type: 'checkbox' }); revisado.checked = !!yaRevisado;
+      boton = h('button', { text: 'Guardar en el test', onclick: guardarMedidas }); boton.disabled = !revisado.checked;
+      revisado.onchange = function () { boton.disabled = !revisado.checked; };
+      tabla.appendChild(h('label', { 'class': 'linea' }, [revisado, ' He revisado los puntos']));
+      tabla.appendChild(boton);
+    }
+    function guardarMedidas() {
+      var metodo = idPrueba ? 'foto' : 'patron', elegidos = [];
+      [].forEach.call(tabla.querySelectorAll('input[data-id]'), function (i) { if (i.checked) elegidos.push(i.dataset.id); });
+      var pisa = elegidos.filter(function (id) { var d = prueba(id); return !idPrueba && d.metodo !== 'patron' && (d.izq || d.der); });
+      if (pisa.length && !confirm('Ya hay una medida de ' + lista(pisa) + '. ¿Sustituirla por la del vídeo?')) elegidos = elegidos.filter(function (id) { return pisa.indexOf(id) < 0; });
+      elegidos.forEach(function (id) {
+        var d = prueba(id), g = Math.round(V.deFoto(id, puntos));
+        if (!isFinite(g)) return;
+        if (d.metodo !== metodo) { d.metodo = metodo; delete d.izq; delete d.der; }
+        (lado === 'ambos' ? ['izq', 'der'] : [lado]).forEach(function (l) {
+          var antes = d[l] && metodo === 'patron' ? d[l].valor : -999; // un patrón solo puede subir el mínimo demostrado
+          d[l] = { metodo: metodo, valor: Math.max(g, antes) };
+        });
+      });
+      app.guardar(); cierra(); crear();
+    }
+  }
+
+  app.alCambiarPersona = crear;
+  app.alMostrar = pintarResultados;
+  crear();
 })();
 </script>
 </body>
