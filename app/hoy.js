@@ -147,7 +147,15 @@
       c.v.forEach(function (m) {
         if (m[1]) kids.push(h("p", { class: "comosub", text: m[1] }));
         var vid = h("video", { class: "comovid", src: "videos/ejercicios/" + m[0] + ".mp4", loop: "", playsinline: "", preload: "none" });
-        vid.muted = true; kids.push(vid);
+        vid.muted = true;
+        // tocar el vídeo o el botón lo pausa para poder leer; otro toque lo sigue
+        var btn = h("button", { class: "comopausa", type: "button", text: "⏸ Pausar vídeo" });
+        var cambia = function () { if (vid.paused) { var p = vid.play(); if (p && p.catch) p.catch(function () {}); } else vid.pause(); };
+        btn.addEventListener("click", cambia);
+        vid.addEventListener("click", function (ev) { ev.preventDefault(); cambia(); });
+        vid.addEventListener("pause", function () { btn.textContent = "▶ Seguir vídeo"; });
+        vid.addEventListener("play", function () { btn.textContent = "⏸ Pausar vídeo"; });
+        kids.push(vid); kids.push(btn);
       });
     });
     var det = h("details", { class: "como" }, kids);
