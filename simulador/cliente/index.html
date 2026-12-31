@@ -25,8 +25,8 @@ ul{text-align:left;padding-left:22px} li{margin:6px 0}
   var SUELO = 'M10 150H190';
   var M = [
     { t: 'Sentadilla', como: 'Brazos arriba. Baja despacio todo lo que puedas y sube.', c: [112, 62], l: ['M70 148H96', 'M76 144L106 112L66 108L104 74', 'M104 74L112 46L118 18'], f: 'M42 70V108' },
-    { t: 'Zancada', como: 'Da un paso largo y baja. Primero una pierna y luego la otra.', c: [104, 24], l: ['M132 148H158', 'M138 146L140 108L104 98L104 40', 'M104 46L106 72L108 92'], a: ['M104 98L76 140L40 144L34 150'], f: 'M168 80V120' },
-    { t: 'Rodilla a la pared', como: 'Lleva la rodilla a la pared sin levantar el talón. Las dos piernas.', c: [112, 36], l: ['M112 148H146', 'M118 146L150 106L108 92L110 50', 'M110 60L136 70L156 66'], a: ['M108 92L86 122L54 146'], m: 'M158 20V150', f: 'M122 118H148' },
+    { t: 'Zancada', como: 'Da un paso largo y baja. En el mismo vídeo, primero con una pierna delante y luego con la otra.', c: [104, 24], l: ['M132 148H158', 'M138 146L140 108L104 98L104 40', 'M104 46L106 72L108 92'], a: ['M104 98L76 140L40 144L34 150'], f: 'M168 80V120' },
+    { t: 'Rodilla a la pared', como: 'Lleva la rodilla a la pared sin levantar el talón. En el mismo vídeo, primero una pierna y luego la otra.', c: [112, 36], l: ['M112 148H146', 'M118 146L150 106L108 92L110 50', 'M110 60L136 70L156 66'], a: ['M108 92L86 122L54 146'], m: 'M158 20V150', f: 'M122 118H148' },
     { t: 'Brazos atrás', como: 'Túmbate boca abajo y sube los dos brazos rectos hacia atrás.', c: [158, 136], l: ['M22 146H92H146', 'M142 142L108 124L76 108'], f: 'M112 140Q76 142 62 118' }
   ];
   var paso = -1, datos = [{}, {}, {}, {}], permiso = false, p = document.getElementById('p');
@@ -45,7 +45,7 @@ ul{text-align:left;padding-left:22px} li{margin:6px 0}
     p.innerHTML = '';
     function pon() { [].forEach.call(arguments, function (x) { p.appendChild(x); }); }
     if (paso < 0) {
-      pon(el('h1', '', 'Tu prueba de movimiento'), el('p', '', '4 vídeos cortos. Son unos 5 minutos.'));
+      pon(el('h1', '', 'Tu prueba de movimiento'), el('p', '', 'Vas a grabar 4 vídeos cortos copiando un dibujo. Son unos 5 minutos.'));
       var ul = el('ul');
       ['Ropa ajustada y sin zapatillas.', 'Móvil apoyado, quieto, a la altura de la cadera.', 'Ponte de lado y que se te vea entero.'].forEach(function (x) { ul.appendChild(el('li', '', x)); });
       var lab = el('label', 'permiso'), ch = el('input'); ch.type = 'checkbox'; ch.checked = permiso;
@@ -56,7 +56,7 @@ ul{text-align:left;padding-left:22px} li{margin:6px 0}
       return;
     }
     if (paso === M.length) {
-      pon(el('h1', '', 'Todo listo'), el('p', '', 'Envía tus vídeos. Los revisaré y te diré algo.'));
+      pon(el('h1', '', 'Todo listo'), el('p', '', 'Ya tienes los 4 vídeos. Pulsa enviar.'));
       var b2 = boton('Enviar', '', function () { ver(M.length + 1); });
       pon(b2, boton('Volver', 'sec', function () { ver(M.length - 1); }));
       return;
@@ -67,7 +67,7 @@ ul{text-align:left;padding-left:22px} li{margin:6px 0}
     }
     var m = M[paso], d = datos[paso];
     var barra = el('div', 'pasos'); M.forEach(function (x, i) { barra.appendChild(el('i', i <= paso ? 'si' : '')); });
-    pon(barra, el('h1', '', m.t), dibujo(m), el('p', '', m.como));
+    pon(barra, el('p', 'gris', 'Vídeo ' + (paso + 1) + ' de ' + M.length), el('h1', '', m.t), dibujo(m), el('p', '', m.como));
     var inp = el('input'); inp.type = 'file'; inp.accept = 'video/*'; inp.hidden = true;
     inp.onchange = function () { var f = inp.files && inp.files[0]; if (!f) return; if (d.url) URL.revokeObjectURL(d.url); d.url = URL.createObjectURL(f); pintar(); };
     if (d.url) { var v = el('video'); v.src = d.url; v.controls = true; v.playsInline = true; pon(v); }
