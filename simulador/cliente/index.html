@@ -16,10 +16,95 @@ video{width:100%;max-height:34vh;border-radius:12px;background:#000;margin-top:8
 .btn.sec{background:#fff;color:#1B5E20} .btn[disabled]{opacity:.4}
 .dolor{display:flex;gap:8px} .dolor .btn{margin:6px 0;padding:12px 4px;font-size:15px;background:#fff;color:#17211A;border-color:#DDE3DA} .dolor .btn.si{background:#1B5E20;border-color:#1B5E20;color:#fff}
 label.permiso{display:flex;gap:10px;text-align:left;margin:16px 0;font-size:15px} label.permiso input{width:24px;height:24px;flex:0 0 auto;accent-color:#2E7D32}
+input.campo{display:block;width:100%;margin:8px 0;padding:13px;border-radius:12px;border:1px solid #C5CEC3;font:inherit} .error{color:#9B1C1C;font-size:15px}
 ul{text-align:left;padding-left:22px} li{margin:6px 0}
 </style></head><body>
 <header>Entrena Your Life</header>
 <main id="p"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/dist/umd/supabase.js"></script>
+<script>
+/* Envío de la prueba de movimiento. Usa las cuentas y el almacén de la app de clientes (cubo «nutri»):
+ *   <cliente>/movilidad/<envío>/<vídeo>.mp4 y envio.json (se sube el último: sin él el envío no cuenta).
+ * Las reglas de Supabase ya dejan a cada cliente solo su carpeta y al entrenador todas.
+ * La clave «publishable» es pública (es la misma de la app). */
+(function () {
+  window.EYL = window.EYL || {};
+  if (!window.supabase) return;
+  var sb = window.supabase.createClient('https://ibpaafdppdczlluxizxr.supabase.co', 'sb_publishable_rjH5MJq6C0JGBDvYZWdPwg_Sx7_6r0-');
+  var MAX = 50 * 1024 * 1024;
+  function ok(r) { if (r.error) throw r.error; return r.data; }
+  function cubo() { return sb.storage.from('nutri'); }
+  function yo() {
+    return sb.auth.getSession().then(function (r) {
+      var s = r.data && r.data.session;
+      if (!s) return null;
+      return sb.from('profiles').select('*').eq('id', s.user.id).single().then(ok);
+    });
+  }
+  /* Último envío completo de un cliente, o null. */
+  function envioDe(id) {
+    return cubo().list(id + '/movilidad', { limit: 100 }).then(ok).then(function (l) {
+      var nombres = l.map(function (x) { return x.name; }).sort().reverse();
+      function mira(i) {
+        if (i >= nombres.length) return null;
+        var carpeta = id + '/movilidad/' + nombres[i];
+        return cubo().download(carpeta + '/envio.json').then(function (r) {
+          if (r.error) return mira(i + 1);
+          return r.data.text().then(function (t) { var e = JSON.parse(t); e.carpeta = carpeta; return e; });
+        });
+      }
+      return mira(0);
+    });
+  }
+  EYL.nube = {
+    MAX: MAX, yo: yo, envioDe: envioDe,
+    entrar: function (email, clave) { return sb.auth.signInWithPassword({ email: email, password: clave }).then(ok).then(yo); },
+    salir: function () { return sb.auth.signOut({ scope: 'local' }); },
+    /* videos = [{k, archivo, dolor}] */
+    enviar: function (id, videos, avance) {
+      var carpeta = id + '/movilidad/' + Date.now(), lista = [], n = 0;
+      return videos.reduce(function (antes, v) {
+        return antes.then(function () {
+          avance(++n);
+          var ext = (/\.([a-z0-9]{2,4})$/i.exec(v.archivo.name || '') || [0, 'mp4'])[1].toLowerCase();
+          var ruta = carpeta + '/' + v.k + '.' + ext;
+          return cubo().upload(ruta, v.archivo, { contentType: v.archivo.type || 'video/mp4' }).then(ok)
+            .then(function () { lista.push({ k: v.k, ruta: ruta, dolor: v.dolor }); });
+        });
+      }, Promise.resolve()).then(function () {
+        var envio = { fecha: new Date().toISOString(), permiso: true, videos: lista };
+        return cubo().upload(carpeta + '/envio.json', new Blob([JSON.stringify(envio)], { type: 'application/json' }), { contentType: 'application/json' }).then(ok);
+      });
+    },
+    /* --- entrenador --- */
+    pendientes: function () {
+      return sb.from('profiles').select('id,nombre').eq('rol', 'cliente').order('nombre').then(ok).then(function (cs) {
+        return Promise.all(cs.map(function (c) { return envioDe(c.id).then(function (e) { return e ? { id: c.id, nombre: c.nombre, envio: e } : null; }); }));
+      }).then(function (l) { return l.filter(Boolean); });
+    },
+    baja: function (ruta) { return cubo().download(ruta).then(ok); },
+    ficha: function (id) {
+      return sb.from('nutri_cliente').select('data').eq('cliente_id', id).maybeSingle().then(ok).then(function (r) { return (r && r.data) || {}; });
+    },
+    /* Guarda la valoración sin tocar el resto de datos del cliente y borra sus vídeos. */
+    validar: function (id, movilidad) {
+      return EYL.nube.ficha(id).then(function (d) {
+        d.movilidad = movilidad;
+        return sb.from('nutri_cliente').upsert({ cliente_id: id, data: d }).then(ok);
+      }).then(function () {
+        return cubo().list(id + '/movilidad', { limit: 100 }).then(ok);
+      }).then(function (carpetas) {
+        return Promise.all(carpetas.map(function (c) {
+          var base = id + '/movilidad/' + c.name;
+          return cubo().list(base).then(ok).then(function (fs) {
+            return fs.length ? cubo().remove(fs.map(function (f) { return base + '/' + f.name; })).then(ok) : null;
+          });
+        }));
+      });
+    }
+  };
+})();
+</script>
 <script>
 (function () {
   var SUELO = 'M10 150H190';
@@ -29,6 +114,8 @@ ul{text-align:left;padding-left:22px} li{margin:6px 0}
     { t: 'Rodilla a la pared', como: 'Lleva la rodilla a la pared sin levantar el talón. En el mismo vídeo, primero una pierna y luego la otra.', c: [112, 36], l: ['M112 148H146', 'M118 146L150 106L108 92L110 50', 'M110 60L136 70L156 66'], a: ['M108 92L86 122L54 146'], m: 'M158 20V150', f: 'M122 118H148' },
     { t: 'Brazos atrás', como: 'Túmbate boca abajo y sube los dos brazos rectos hacia atrás.', c: [158, 136], l: ['M22 146H92H146', 'M142 142L108 124L76 108'], f: 'M112 140Q76 142 62 118' }
   ];
+  var CLAVES = ['sentadilla', 'zancadaD', 'tobillo', 'atras'];
+  var N = window.EYL && EYL.nube, yo = null, estado = 'cargando', aviso = '';
   var paso = -1, datos = [{}, {}, {}, {}], permiso = false, p = document.getElementById('p');
   function el(tag, cls, texto) { var e = document.createElement(tag); if (cls) e.className = cls; if (texto) e.textContent = texto; return e; }
   function boton(texto, cls, fn) { var b = el('button', 'btn ' + cls, texto); b.type = 'button'; b.onclick = fn; return b; }
@@ -44,6 +131,11 @@ ul{text-align:left;padding-left:22px} li{margin:6px 0}
   function pintar() {
     p.innerHTML = '';
     function pon() { [].forEach.call(arguments, function (x) { p.appendChild(x); }); }
+    if (estado === 'cargando') { pon(el('p', '', 'Un momento…')); return; }
+    if (estado === 'sinred') { pon(el('h1', '', 'No hay conexión'), el('p', '', aviso), boton('Reintentar', '', arranca)); return; }
+    if (estado === 'entrar') { acceso(pon); return; }
+    if (estado === 'otra') { pon(el('h1', '', 'Tu prueba de movimiento'), el('p', '', aviso), boton('Salir', 'sec', salir)); return; }
+    if (estado === 'revision') { pon(el('h1', '', 'En revisión'), el('p', '', 'Ya tengo tus vídeos. Cuando los revise te aviso.')); return; }
     if (paso < 0) {
       pon(el('h1', '', 'Tu prueba de movimiento'), el('p', '', 'Vas a grabar 4 vídeos cortos copiando un dibujo. Son unos 5 minutos.'));
       var ul = el('ul');
@@ -57,19 +149,28 @@ ul{text-align:left;padding-left:22px} li{margin:6px 0}
     }
     if (paso === M.length) {
       pon(el('h1', '', 'Todo listo'), el('p', '', 'Ya tienes los 4 vídeos. Pulsa enviar.'));
-      var b2 = boton('Enviar', '', function () { ver(M.length + 1); });
-      pon(b2, boton('Volver', 'sec', function () { ver(M.length - 1); }));
+      var info = el('p', 'gris'); info.setAttribute('aria-live', 'polite');
+      var b2 = boton('Enviar', '', function () {
+        b2.disabled = atras.disabled = true;
+        N.enviar(yo.id, datos.map(function (d, i) { return { k: CLAVES[i], archivo: d.archivo, dolor: d.dolor }; }),
+          function (n) { info.textContent = 'Enviando vídeo ' + n + ' de 4… No cierres esta pantalla.'; })
+          .then(function () { ver(M.length + 1); }, function () {
+            b2.disabled = atras.disabled = false; info.className = 'error'; info.textContent = 'No se ha podido enviar. Revisa la conexión y vuelve a probar.';
+          });
+      });
+      var atras = boton('Volver', 'sec', function () { ver(M.length - 1); });
+      pon(b2, info, atras);
       return;
     }
     if (paso > M.length) {
-      pon(el('h1', '', '¡Hecho!'), el('p', '', 'Cuando revise tus vídeos te aviso.'), el('p', 'gris', 'Esto es una muestra: todavía no se envía nada.'));
+      pon(el('h1', '', '¡Hecho!'), el('p', '', 'Cuando revise tus vídeos te aviso.'));
       return;
     }
     var m = M[paso], d = datos[paso];
     var barra = el('div', 'pasos'); M.forEach(function (x, i) { barra.appendChild(el('i', i <= paso ? 'si' : '')); });
     pon(barra, el('p', 'gris', 'Vídeo ' + (paso + 1) + ' de ' + M.length), el('h1', '', m.t), dibujo(m), el('p', '', m.como));
     var inp = el('input'); inp.type = 'file'; inp.accept = 'video/*'; inp.hidden = true;
-    inp.onchange = function () { var f = inp.files && inp.files[0]; if (!f) return; if (d.url) URL.revokeObjectURL(d.url); d.url = URL.createObjectURL(f); pintar(); };
+    inp.onchange = function () { var f = inp.files && inp.files[0]; if (!f) return; if (f.size > N.MAX) { alert('Ese vídeo pesa demasiado. Graba uno más corto, de unos 10 segundos.'); return; } d.archivo = f; if (d.url) URL.revokeObjectURL(d.url); d.url = URL.createObjectURL(f); pintar(); };
     if (d.url) { var v = el('video'); v.src = d.url; v.controls = true; v.playsInline = true; pon(v); }
     pon(inp, boton(d.url ? 'Cambiar vídeo' : '🎥 Grabar o elegir vídeo', d.url ? 'sec' : '', function () { inp.click(); }));
     if (d.url) {
@@ -81,6 +182,34 @@ ul{text-align:left;padding-left:22px} li{margin:6px 0}
     }
     if (paso > 0) pon(boton('Volver', 'sec', function () { ver(paso - 1); }));
   }
-  pintar();
+  function acceso(pon) {
+    var f = el('form'), c = el('input', 'campo'), k = el('input', 'campo');
+    c.type = 'email'; c.placeholder = 'Tu correo'; c.autocomplete = 'username'; c.required = true;
+    k.type = 'password'; k.placeholder = 'Tu contraseña'; k.autocomplete = 'current-password'; k.required = true;
+    var b = el('button', 'btn', 'Entrar'); b.type = 'submit';
+    f.appendChild(c); f.appendChild(k); f.appendChild(b);
+    f.onsubmit = function (ev) {
+      ev.preventDefault(); b.disabled = true;
+      N.entrar(c.value.trim(), k.value).then(entra, function () { aviso = 'Correo o contraseña incorrectos.'; pintar(); });
+    };
+    pon(el('h1', '', 'Tu prueba de movimiento'), el('p', '', 'Entra con el mismo correo y contraseña de la app.'), f);
+    if (aviso) pon(el('p', 'error', aviso));
+  }
+  function salir() { N.salir().then(function () { aviso = ''; estado = 'entrar'; pintar(); }); }
+  function entra(perfil) {
+    yo = perfil; aviso = '';
+    if (!yo) { estado = 'entrar'; pintar(); return; }
+    if (yo.rol !== 'cliente') { estado = 'otra'; aviso = 'Has entrado como entrenador. La prueba se hace con una cuenta de cliente.'; pintar(); return; }
+    if (yo.activo === false) { estado = 'otra'; aviso = 'Tu cuenta no está activa.'; pintar(); return; }
+    if (yo.must_change_password) { estado = 'otra'; aviso = 'Entra primero en la app y cambia tu contraseña.'; pintar(); return; }
+    return N.envioDe(yo.id).then(function (e) { estado = e ? 'revision' : 'prueba'; pintar(); });
+  }
+  function sinRed() { estado = 'sinred'; aviso = 'Conéctate a internet y vuelve a probar.'; pintar(); }
+  function arranca() {
+    if (!N) { sinRed(); return; }
+    estado = 'cargando'; pintar();
+    N.yo().then(entra).catch(sinRed);
+  }
+  arranca();
 })();
 </script></body></html>
