@@ -78,6 +78,11 @@ h4 { margin:12px 0 4px; font-size:13px; text-transform:uppercase; color:var(--gr
 button.guardar { width:100%; padding:13px; margin-top:8px; background:var(--v2); border-color:var(--v2); color:#fff; font-weight:600; }
 .molestia { font-size:14px; font-weight:600; margin:4px 0; }
 #valNube input { flex:1; min-width:0; font:inherit; padding:8px; border:1px solid var(--linea); border-radius:8px; }
+.musculo.primero .cab { font-weight:600; font-size:16px; } .musculo.primero .barra i { background:var(--oro); }
+.frases { margin:8px 0; padding-left:20px; font-size:15px; }
+.trio { margin:10px 0; } .trio > div { display:grid; grid-template-columns:104px 1fr 34px; gap:6px; align-items:center; font-size:12.5px; color:var(--gris); }
+.trio b { display:block; height:9px; background:var(--linea); border-radius:5px; overflow:hidden; } .trio i { display:block; height:100%; background:var(--v2); }
+.trio .top i { background:var(--oro); } .trio .ahora { color:var(--tinta); font-weight:600; } .trio em { font-style:normal; text-align:right; }
 .mov { margin:6px 0; text-align:center; } .mov svg { width:100%; max-width:240px; height:auto; background:#fff; border:1px solid var(--linea); border-radius:10px; }
 .mov figcaption { font-size:13px; color:var(--gris); }
 [hidden] { display:none !important; }
@@ -118,11 +123,13 @@ button.guardar { width:100%; padding:13px; margin-top:8px; background:var(--v2);
   </nav>
 
   <section id="p-ajustes" class="panel">
+    <div id="quien"></div>
     <p id="nota" class="nota"></p>
     <div id="presets" class="botones"></div>
     <label class="linea" id="filaAuto"><input type="checkbox" id="auto" checked> Equilibrio automático</label>
     <div id="controles"></div>
     <div id="libre" hidden></div>
+    <div id="segun"></div>
     <div class="botones"><button id="reiniciar">Postura inicial</button><button id="aLibre">Editar como ejercicio libre</button></div>
     <p id="limites" class="limites"></p>
   </section>
@@ -1598,6 +1605,7 @@ EYL.ejercicios.push({
     $('avisos').textContent = sim.avisos.join(' ');
     pintarValores();
     pintarChips();
+    pintarMusculos();
     if (!$('p-resultados').hidden) pintarResultados();
     if (!$('p-comparar').hidden) pintarComparar();
   }
@@ -1613,6 +1621,69 @@ EYL.ejercicios.push({
       });
     }
     [].forEach.call(c.children, function (b) { b.className = b.dataset.j === seleccion ? 'activa' : ''; });
+  }
+
+  /* ---------- qué músculo trabaja más, y cómo cambia según la colocación ---------- */
+  var TRONCO_M = { erectores: 1, abdomen: 1 }, segunId = {};
+  var EXTREMOS = { 'hip-thrust': { pies: ['Pies cerca', 'Pies lejos'], empuje: ['Tiro hacia mí', 'Empujo delante'] },
+    prensa: { pies: ['Pies abajo', 'Pies arriba'], empuje: ['Empujo abajo', 'Empujo arriba'] } };
+  var PREFERIDOS = ['pies', 'espinilla', 'paso', 'avance', 'tronco'];
+  function barra(nombre, nm, max, clase) {
+    return '<div class="musculo ' + (clase || '') + '"><div class="cab"><span>' + nombre + '</span><span>' + Math.round(nm) + ' Nm</span></div><div class="barra"><i style="width:' + Math.round(100 * nm / max) + '%"></i></div></div>';
+  }
+  function nm(res, id) { return res.musculos[id] ? res.musculos[id].Nm : 0; }
+  /* En los ejercicios de brazo solo se comparan hombro y codo: las piernas apenas sostienen la postura. */
+  function deBrazo() { return ej.principal === 'shoulder' || ej.principal === 'elbow'; }
+  function cuenta(res, id) { var j = res.musculos[id].art; return !TRONCO_M[id] && (!deBrazo() || j === 'elbow' || (j === 'shoulder' && ej.principal === 'shoulder')); }
+  function pintarMusculos() {
+    var orden = Object.keys(sim.musculos).filter(function (id) { return cuenta(sim, id); }).sort(function (x, y) { return nm(sim, y) - nm(sim, x); });
+    var max = orden.length ? nm(sim, orden[0]) : 1;
+    var lumbar = Object.keys(sim.musculos).filter(function (id) { return TRONCO_M[id]; })
+      .map(function (id) { return EYL.musculos[id].nombre.toLowerCase() + ' ' + Math.round(nm(sim, id)) + ' Nm'; });
+    $('quien').innerHTML = '<h3>Qué trabaja más ahora</h3>' + (orden.slice(0, 4).map(function (id, i) { return barra((i + 1) + '. ' + EYL.musculos[id].nombre, nm(sim, id), max, i ? '' : 'primero'); }).join('') ||
+      '<p class="limites">Sin demanda apreciable.</p>') + (lumbar.length ? '<p class="limites">Además, zona lumbar (total): ' + lumbar.join(', ') + '.</p>' : '');
+    pintarSegun();
+  }
+  function pintarSegun() {
+    var caja = $('segun');
+    var lista = ej.controles.filter(function (c) { return c.tipo !== 'opciones' && c.id !== 'kg' && !(c.auto && auto); });
+    if (!lista.length) { caja.innerHTML = ''; return; }
+    var c = lista.filter(function (x) { return x.id === segunId[ej.id]; })[0];
+    if (!c) c = (deBrazo() ? ['toque', 'barraX', 'altura', 'tronco', 'codo'] : PREFERIDOS).map(function (k) { return lista.filter(function (x) { return x.id === k; })[0]; }).filter(Boolean)[0] || lista[0];
+    var nombres = (EXTREMOS[ej.id] || {})[c.id] || ['Menos', 'Más'];
+    // dos tercios del camino desde el valor inicial hasta cada tope: colocaciones exageradas pero posibles
+    function punto(tope) { return Math.round((c.def + (tope - c.def) * 2 / 3) / c.paso) * c.paso; }
+    var cols = [[nombres[0], punto(c.min)], ['Ahora', p[c.id]], [nombres[1], punto(c.max)]].map(function (x) {
+      var q = copia(p); q[c.id] = x[1];
+      return { nombre: x[0], v: x[1], r: x[0] === 'Ahora' ? sim : calcular(pers, q).r };
+    });
+    var ids = [];
+    cols.forEach(function (col) { Object.keys(col.r.musculos).forEach(function (id) { if (cuenta(col.r, id) && ids.indexOf(id) < 0) ids.push(id); }); });
+    var max = 1; ids.forEach(function (id) { cols.forEach(function (col) { max = Math.max(max, nm(col.r, id)); }); });
+    ids = ids.filter(function (id) { return cols.some(function (col) { return nm(col.r, id) >= max * 0.1; }); })
+      .sort(function (x, y) { return nm(sim, y) - nm(sim, x); });
+    function gana(col) { // el músculo que más sube en esa colocación respecto a la otra
+      var otra = col === cols[0] ? cols[2] : cols[0], mejor = null, d = 5;
+      ids.forEach(function (id) { var x = nm(col.r, id) - nm(otra.r, id); if (x > d) { d = x; mejor = id; } });
+      return mejor ? '<li><strong>' + col.nombre + ':</strong> más ' + EYL.musculos[mejor].nombre.toLowerCase() + ' (+' + Math.round(d) + ' Nm)</li>' : '';
+    }
+    var frases = gana(cols[0]) + gana(cols[2]);
+    var h = '<h3>Según dónde te coloques</h3><div class="fila"><span>Comparar</span><select id="segunSel" aria-label="Qué comparar">' +
+      lista.map(function (x) { return '<option value="' + x.id + '"' + (x === c ? ' selected' : '') + '>' + esc(x.label.replace(/ \(.*\)/, '')) + '</option>'; }).join('') + '</select></div>' +
+      (frases ? '<ul class="frases">' + frases + '</ul>' : '<p class="limites">Cambiar esto apenas mueve el reparto.</p>');
+    h += ids.map(function (id) {
+      var top = Math.max.apply(null, cols.map(function (col) { return nm(col.r, id); }));
+      return '<div class="trio"><strong>' + EYL.musculos[id].nombre + '</strong>' + cols.map(function (col, i) {
+        var v = nm(col.r, id);
+        return '<div class="' + (i === 1 ? 'ahora ' : '') + (v >= top - 0.5 && v > 0 ? 'top' : '') + '"><span>' + col.nombre + '</span><b><i style="width:' + Math.round(100 * v / max) + '%"></i></b><em>' + Math.round(v) + '</em></div>';
+      }).join('') + '</div>';
+    }).join('');
+    h += '<p class="limites">' + cols[0].nombre + ' = ' + formato(c, cols[0].v) + ' · ' + cols[2].nombre + ' = ' + formato(c, cols[2].v) +
+      '. Dorado: donde más trabaja. Es la demanda mecánica estimada (Nm), no activación medida.</p>';
+    var abierto = document.activeElement && document.activeElement.id === 'segunSel';
+    if (abierto) return; // no se repinta mientras se está eligiendo
+    caja.innerHTML = h;
+    $('segunSel').onchange = function () { segunId[ej.id] = this.value; this.blur(); pintar(); };
   }
 
   function formato(c, v) {
