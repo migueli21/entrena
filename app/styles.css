@@ -340,3 +340,13 @@ button.prevhint{cursor:pointer;min-height:40px}
 .chip.meso{padding:4px 10px;border-radius:999px;flex-direction:row;align-items:baseline;gap:6px}
 .chip.meso b{font-size:13px;font-family:var(--body,inherit);font-weight:700;letter-spacing:.02em}
 .chip.meso:not(.on){background:transparent}
+
+/* «Tu movimiento» */
+.movinf summary{cursor:pointer;font-weight:700;display:flex;justify-content:space-between;gap:8px;align-items:center;min-height:32px}
+.movinf .movnuevo{font-size:11px;background:var(--accent);color:#fff;border-radius:99px;padding:2px 8px}
+.movinf details>*:not(summary){margin-top:12px}
+.movinf .tkick{margin:0 0 4px}
+.movinf .movarea{margin:8px 0;padding-left:10px;border-left:3px solid var(--warn)}
+.movinf h3{margin:0 0 4px;font-size:16px}
+.movinf p{margin:4px 0}
+.movinf .movlista{margin:0;padding-left:20px}

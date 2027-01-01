@@ -507,6 +507,8 @@
         if (ST.mode !== "entrenador") main.appendChild(window.EYLAviso.clientCard({ sb: api.sb, client: ST.client, plan: ST.PLAN, flash: flash, coachName: CFG.ENTRENADOR }));
         if (ST.mode !== "entrenador" && !ST.readOnly && window.EYLTecnica && window.EYLTecnica.consentCard) main.appendChild(window.EYLTecnica.consentCard({ sb: api.sb, client: ST.client, flash: flash, coachName: CFG.ENTRENADOR }));
       }
+      if (!ST.editing && window.EYLMovimiento && api.sb) main.appendChild(window.EYLMovimiento.card({ sb: api.sb, client: ST.client, coach: ST.mode === "entrenador",
+        alLlegar: function () { if (UI.view === "entreno" && !ST.editing) render(); } }));
       if (!ST.editing && list.length && !d.libre && UI.d < 100) { var gc = goalCard(d); if (gc) main.appendChild(gc); main.appendChild(briefCard(d)); }
       if (!ST.editing && ST.mode !== "entrenador" && !ST.readOnly && window.EYLHoy && api.sb) main.appendChild(window.EYLHoy.card({ sb: api.sb, client: ST.client, flash: flash,
         go: function (view, k) { UI.view = view; UI.sgTab = k === "checkin" ? "checkin" : null; render(); window.scrollTo(0, 0); } }));
@@ -1065,7 +1067,7 @@
         el("p", { class: "meta", text: "En los siguientes ejercicios del mismo grupo, basta con 1 serie ligera. Las aproximaciones no se apuntan: las series de la pauta empiezan después." })
       ]),
       (function () {
-        var R = window.EYLMov && d ? window.EYLMov.render(d.ej || [], ST.PLAN && ST.PLAN.movNo) : null;
+        var R = window.EYLMov && d ? window.EYLMov.render(d.ej || [], ST.PLAN && ST.PLAN.movNo, window.EYLMovimiento && ST.client ? window.EYLMovimiento.prio(ST.client.id) : null) : null;
         return block("mov", R ? "🧘 Movilidad · " + R.n + " ejercicios, unos 8 min" : "🧘 Movilidad · 8-10 min, en casa o en el gimnasio", [
           el("p", { class: "prepkey", text: "Es parte de tu plan, no un extra. Hazla antes de entrenar o en casa los días de descanso." })
         ].concat(R ? R.nodes : [mov]).concat([

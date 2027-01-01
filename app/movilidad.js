@@ -55,7 +55,7 @@
   }
   // elige los ejercicios del día
   // excl: id de ejercicios que ese cliente no debe hacer (planes.data.movNo), p. ej. ["estt"]
-  function pick(list, excl) {
+  function pick(list, excl, prio) {
     var no = {}; (excl || []).forEach(function (id) { no[id] = true; });
     var r = demand(list), D = r.D, tot = D.H + D.C + D.T, slots = TOTAL - 1, n = {};
     if (!tot) { n = { H: 2, C: 2, T: 1 }; }
@@ -70,6 +70,11 @@
     }
     var chosen = no.gato ? {} : { gato: true }, ok = function (id) { return !no[id]; }, pri = { H: PRI.H.filter(ok), C: PRI.C.filter(ok), T: PRI.T.filter(ok) };
     if (r.flags.aduc) pri.C = ["estl"].concat(pri.C.filter(function (x) { return x !== "estl"; }));
+    // lo que limita a esta persona pasa delante dentro de su zona (informe «Tu movimiento»)
+    var primero = (prio || []).filter(ok);
+    ["T", "H", "C"].forEach(function (z) {
+      pri[z] = primero.filter(function (id) { return pri[z].indexOf(id) >= 0; }).concat(pri[z].filter(function (id) { return primero.indexOf(id) < 0; }));
+    });
     ["T", "H", "C"].forEach(function (z) {
       var c = 0; pri[z].forEach(function (id) { if (c < n[z] && !chosen[id]) { chosen[id] = true; c++; } });
     });
@@ -104,10 +109,10 @@
     return h("li", null, [h("div", { class: "movrow" }, [h("span", { text: m.n }), h("b", { text: m.d }), btn]), box]);
   }
   // bloque para «Antes de empezar»
-  function render(list, excl) {
-    var p = pick(list, excl);
+  function render(list, excl, prio) {
+    var p = pick(list, excl, prio);
     var kids = [
-      h("p", { class: "meta", text: p.foco.length ? "Hoy, según tu sesión: " + p.foco.join(", ") + "." : "Movilidad general para hoy." }),
+      h("p", { class: "meta", text: (p.foco.length ? "Hoy, según tu sesión: " + p.foco.join(", ") + "." : "Movilidad general para hoy.") + (prio && prio.length ? " Primero, lo que te salió en tu prueba." : "") }),
       h("ol", { class: "preplist mov" }, p.sel.map(item))
     ];
     if (p.resto.length) {
