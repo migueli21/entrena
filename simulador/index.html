@@ -143,6 +143,12 @@ table.comp { background:none; font-variant-numeric:tabular-nums; }
 #vistaAjustes { padding:0 14px 4px; font-size:12.5px; color:var(--gris); }
 #vistaAjustes label { display:flex; align-items:center; gap:8px; } #vistaAjustes input { flex:1; accent-color:var(--v2); } #vistaAjustes output { min-width:44px; text-align:right; }
 #vistaAjustes p { margin:0; font-size:11px; text-align:center; }
+
+/* informe para el cliente */
+.campo { display:block; margin:8px 0; font-size:13px; } .campo > span { display:block; color:var(--gris); }
+.campo textarea, .campo input { width:100%; box-sizing:border-box; font:inherit; font-size:16px; padding:8px; border:1px solid var(--linea); border-radius:8px; }
+.marca { display:block; padding:5px 0; }
+.fila input.ajusteTxt { flex-basis:100%; font-size:16px; padding:6px 8px; }
 </style>
 </head>
 <body>
@@ -1522,6 +1528,66 @@ EYL.ejercicios.push({
     }
   });
 })();
+</script>
+<script>
+/* Borrador de «Tu movimiento» para el cliente, a partir de la valoración. Sin DOM (se prueba con jsc).
+ * Tabla de las tres palancas: criterio anatómico propio, Miguel lo corrige antes de enviar.
+ * Base y fuentes: «Diseño devolución al cliente.md». */
+(function (G) {
+  var EYL = G.EYL = G.EYL || {};
+  var I = EYL.informe = {};
+
+  /* Vídeos de movilidad de la app de clientes (ids de movilidad.js). */
+  I.MOV = { gato: 'Gato-camello', escap: 'Retracción y protracción escapular', perro: 'Perro de muestra', rotor: 'Rotación torácica',
+    nino: 'Niño a cobra', pbac: 'Perro boca abajo a cobra', nn: '90/90', nnrot: '90/90 con rotación', nninc: '90/90 con inclinación',
+    estc: 'Estocada de cadera', estl: 'Estocada lateral', estt: 'Estocada con el tobillo adelante', spid: 'Spiderman con rotación' };
+
+  I.TABLA = {
+    tobillo: { nombre: 'Tobillo', adaptar: 'Usa alza en los talones o la prensa.', ganar: 'Gemelo bajando del todo y sentadilla hasta donde controles.', movilidad: ['estt', 'pbac'] },
+    rodilla: { nombre: 'Rodilla al doblarla', adaptar: 'Baja un poco menos.', ganar: 'Sentadilla y prensa, bajando poco a poco más.', movilidad: ['nino'] },
+    caderaFlex: { nombre: 'Cadera al llevar la rodilla al pecho', adaptar: 'Baja un poco menos o haz sentadilla frontal o goblet.', ganar: 'Sentadilla y prensa hasta donde la pelvis no se mueva.', movilidad: ['nn', 'nnrot'] },
+    caderaExt: { nombre: 'Cadera al llevar la pierna atrás', adaptar: 'En las zancadas, no arquees la zona lumbar.', ganar: 'Zancada atrás y sentadilla búlgara.', movilidad: ['estc', 'spid'] },
+    hombroFlex: { nombre: 'Hombro al subir el brazo', adaptar: 'Press inclinado, o press militar sin llegar del todo arriba.', ganar: 'Pullover y jalón con todo el recorrido que controles.', movilidad: ['nino', 'rotor'] },
+    hombroExt: { nombre: 'Hombro al llevar el brazo atrás', adaptar: 'Press con tope y remo sin pasar el tronco.', ganar: 'Aperturas y press con el recorrido controlado.', movilidad: [] }
+  };
+
+  function dia(d) { return d.toISOString().slice(0, 10); }
+
+  /* null si no hay ninguna articulación medida ni con dolor. */
+  I.crear = function (pers, ejercicios, ficha, ahora) {
+    var V = EYL.val, cu = EYL.cuerpo(pers.sexo, pers.estatura, pers.masa, pers.prop);
+    ahora = ahora || new Date();
+    var medidas = [], dolor = [];
+    V.pruebas.forEach(function (t) {
+      var r = V.resumen(t.id, ((ficha && ficha.pruebas) || {})[t.id], cu);
+      if (!r) return;
+      if (r.dolor > 0) dolor.push(t.id);
+      else if (r.grados !== null) medidas.push(t.id);
+    });
+    if (!medidas.length && !dolor.length) return null;
+
+    var limita = {}, lista = [];
+    ejercicios.forEach(function (e) {
+      var r = V.valorar(pers, e, ficha);
+      if (!r || r.estado === 'medir' || r.estado === 'dolor') return;
+      var estado = r.estado === 'rojo' ? 'no' : r.ajuste ? 'ajuste' : 'ok';
+      if (estado !== 'ok') r.limita.forEach(function (k) { limita[k] = (limita[k] || 0) + 1; });
+      lista.push({ id: r.id, nombre: r.nombre, estado: estado, ajuste: r.ajuste || '' });
+    });
+    var peores = Object.keys(limita).filter(function (k) { return dolor.indexOf(k) < 0; }).sort(function (a, b) { return limita[b] - limita[a]; });
+    var otra = new Date(ahora.getTime() + 49 * 864e5);
+    return {
+      id: ahora.getTime().toString(36), fecha: dia(ahora), proxima: dia(otra), nota: '',
+      bien: medidas.filter(function (k) { return !limita[k]; }).map(function (k) { return { art: k, nombre: I.TABLA[k].nombre }; }),
+      mejorar: peores.slice(0, 2).map(function (k) {
+        var t = I.TABLA[k];
+        return { art: k, nombre: t.nombre, adaptar: t.adaptar, ganar: t.ganar, movilidad: t.movilidad.slice() };
+      }),
+      dolor: dolor.map(function (k) { return { art: k, nombre: I.TABLA[k].nombre }; }),
+      ejercicios: lista
+    };
+  };
+})(typeof window !== 'undefined' ? window : this);
 </script>
 <script>
 /* ENTRENA YOUR LIFE · Mapa muscular: figura de frente y de espaldas con las series de la semana por zona concreta de cada músculo.
@@ -3304,6 +3370,11 @@ EYL.ejercicios.push({
     /* Guarda la valoración sin tocar el resto de datos del cliente y borra sus vídeos. */
     validar: function (id, movilidad) {
       return EYL.nube.ficha(id).then(function (d) {
+        var previa = d.movilidad;
+        if (previa) { // la anterior se guarda para comparar en la siguiente prueba
+          var h = previa.historial || []; delete previa.historial;
+          movilidad.historial = h.concat([previa]);
+        }
         d.movilidad = movilidad;
         return sb.from('nutri_cliente').upsert({ cliente_id: id, data: d }).then(ok);
       }).then(function () {
@@ -3377,18 +3448,82 @@ EYL.ejercicios.push({
   function cierra() { EYL.videos = null; EYL.molestias = null; app.alCambiarPersona(); lista(); }
 
   function revisando(c) {
-    var guardar = boton('Validar: guardar y borrar sus vídeos', function () {
-      var per = app.pers();
-      if (per.cliente !== c.id) return fallo('Has cargado otra persona. Vuelve a abrir a ' + c.nombre + '.');
-      if (!per.val || !Object.keys(per.val.pasos || {}).length) return fallo('Todavía no has medido ningún vídeo.');
-      if (!confirm('¿Guardar la valoración de ' + c.nombre + ' y borrar sus vídeos? No se pueden recuperar.')) return;
-      guardar.disabled = true;
-      var copia = JSON.parse(JSON.stringify(per)); delete copia.val;
-      N.validar(c.id, { fecha: new Date().toISOString(), cuerpo: copia, val: per.val }).then(cierra, function (e) { guardar.disabled = false; fallo(e); });
+    var hueco = el('div');
+    var preparar = boton('Preparar su informe', function () {
+      if (!medido(c)) return;
+      var borrador = EYL.informe.crear(app.pers(), EYL.ejercicios, app.pers().val);
+      if (!borrador) return fallo('Con lo medido todavía no sale informe.');
+      editor(c, borrador, hueco);
+      preparar.textContent = 'Rehacer el informe (borra tus cambios)';
     }, 'guardar');
     pon(el('h3', {}, 'Revisando a ' + c.nombre),
-      el('p', { 'class': 'limites' }, 'Revisa sus medidas en «Cuerpo». Los vídeos ya están puestos: toca el primer botón.'),
-      guardar, boton('Volver a la lista', cierra));
+      el('p', { 'class': 'limites' }, 'Revisa sus medidas en «Cuerpo». Los vídeos ya están puestos: toca el primer botón. Cuando acabes, prepara su informe.'),
+      preparar, hueco, boton('Volver a la lista', cierra));
+  }
+
+  function medido(c) {
+    var per = app.pers();
+    if (per.cliente !== c.id) return fallo('Has cargado otra persona. Vuelve a abrir a ' + c.nombre + '.');
+    if (!per.val || !Object.keys(per.val.pasos || {}).length) return fallo('Todavía no has medido ningún vídeo.');
+    return true;
+  }
+
+  /* El borrador solo vive aquí: el cliente no ve nada hasta «Enviar». */
+  function editor(c, inf, hueco) {
+    hueco.innerHTML = '';
+    function campo(texto, nodo) { var l = el('label', { 'class': 'campo' }); l.appendChild(el('span', {}, texto)); l.appendChild(nodo); return l; }
+    function area(obj, k, texto) {
+      var t = el('textarea', { rows: '2' }); t.value = obj[k]; t.oninput = function () { obj[k] = t.value; };
+      return campo(texto, t);
+    }
+    function marca(texto, puesta, alCambiar) {
+      var l = el('label', { 'class': 'marca' }), i = el('input', { type: 'checkbox' }); i.checked = puesta;
+      i.onchange = function () { alCambiar(i.checked); };
+      l.appendChild(i); l.appendChild(document.createTextNode(' ' + texto)); return l;
+    }
+    function caja(titulo) { var d = el('div', { 'class': 'carga' }); d.appendChild(el('strong', {}, titulo)); hueco.appendChild(d); return d; }
+    function nombres(l) { return l.map(function (x) { return x.nombre.toLowerCase(); }).join(', ') || 'nada'; }
+
+    hueco.appendChild(el('p', { 'class': 'limites' }, 'Hace bien: ' + nombres(inf.bien) + '.' + (inf.dolor.length ? ' Con dolor (le saldrá «lo vemos juntos»): ' + nombres(inf.dolor) + '.' : '')));
+    var quitadas = [];
+    inf.mejorar.forEach(function (m) {
+      var d = caja('A mejorar: ' + m.nombre);
+      d.appendChild(marca('Incluir', true, function (si) { if (si) quitadas.splice(quitadas.indexOf(m), 1); else quitadas.push(m); }));
+      d.appendChild(area(m, 'adaptar', 'Adaptar hoy'));
+      d.appendChild(area(m, 'ganar', 'Ganar recorrido con carga'));
+      var det = el('details', { 'class': 'amano' }); det.appendChild(el('summary', {}, 'Vídeos de movilidad'));
+      Object.keys(EYL.informe.MOV).forEach(function (id) {
+        det.appendChild(marca(EYL.informe.MOV[id], m.movilidad.indexOf(id) >= 0, function (si) {
+          if (si) m.movilidad.push(id); else m.movilidad.splice(m.movilidad.indexOf(id), 1);
+        }));
+      });
+      d.appendChild(det);
+    });
+    var ej = caja('Sus ejercicios');
+    inf.ejercicios.forEach(function (e) {
+      var s = el('select', { 'aria-label': e.nombre });
+      [['ok', 'Tal cual'], ['ajuste', 'Con ajuste'], ['no', 'De momento no'], ['fuera', 'No mostrar']].forEach(function (o) { s.appendChild(el('option', { value: o[0] }, o[1])); });
+      s.value = e.estado;
+      var t = el('input', { type: 'text', 'class': 'ajusteTxt', 'aria-label': 'Ajuste de ' + e.nombre, value: e.ajuste, placeholder: 'Qué ajuste' });
+      t.value = e.ajuste; t.hidden = e.estado !== 'ajuste'; t.oninput = function () { e.ajuste = t.value; };
+      s.onchange = function () { e.estado = s.value; t.hidden = s.value !== 'ajuste'; };
+      var f = el('div', { 'class': 'fila' }); f.appendChild(el('span', {}, e.nombre)); f.appendChild(s); f.appendChild(t); ej.appendChild(f);
+    });
+    var fin = caja('Para terminar');
+    fin.appendChild(area(inf, 'nota', 'Tu nota para ' + c.nombre));
+    var fecha = el('input', { type: 'date' }); fecha.value = inf.proxima; fecha.onchange = function () { inf.proxima = fecha.value; };
+    fin.appendChild(campo('Próxima prueba', fecha));
+    var enviar = boton('Enviar y borrar sus vídeos', function () {
+      if (!medido(c)) return;
+      if (!confirm('¿Enviar el informe a ' + c.nombre + ' y borrar sus vídeos? No se pueden recuperar.')) return;
+      enviar.disabled = true;
+      var per = app.pers(), copia = JSON.parse(JSON.stringify(per)); delete copia.val;
+      var final = JSON.parse(JSON.stringify(inf));
+      final.mejorar = inf.mejorar.filter(function (m) { return quitadas.indexOf(m) < 0; });
+      final.ejercicios = final.ejercicios.filter(function (e) { return e.estado !== 'fuera'; });
+      N.validar(c.id, { fecha: new Date().toISOString(), cuerpo: copia, val: per.val, informe: final }).then(cierra, function (e) { enviar.disabled = false; fallo(e); });
+    }, 'guardar');
+    hueco.appendChild(enviar);
   }
 
   function empieza() {
