@@ -109,6 +109,11 @@ label.permiso input{accent-color:#1B5E20}
     /* Guarda la valoración sin tocar el resto de datos del cliente y borra sus vídeos. */
     validar: function (id, movilidad) {
       return EYL.nube.ficha(id).then(function (d) {
+        var previa = d.movilidad;
+        if (previa) { // la anterior se guarda para comparar en la siguiente prueba
+          var h = previa.historial || []; delete previa.historial;
+          movilidad.historial = h.concat([previa]);
+        }
         d.movilidad = movilidad;
         return sb.from('nutri_cliente').upsert({ cliente_id: id, data: d }).then(ok);
       }).then(function () {
@@ -161,7 +166,7 @@ label.permiso input{accent-color:#1B5E20}
       var ul = el('ul');
       ['Ropa ajustada y sin zapatillas.', 'Móvil apoyado, quieto, a la altura de la cadera.', 'Ponte de lado y que se te vea entero.'].forEach(function (x) { ul.appendChild(el('li', '', x)); });
       var lab = el('label', 'permiso'), ch = el('input'); ch.type = 'checkbox'; ch.checked = permiso;
-      lab.appendChild(ch); lab.appendChild(el('span', '', 'Doy permiso a mi entrenador para ver mis vídeos y preparar mi entreno.'));
+      lab.appendChild(ch); lab.appendChild(el('span', '', 'Doy permiso a mi entrenador para ver mis vídeos, preparar mi entreno y enviarme un informe en la app.'));
       var b = boton('Empezar', '', function () { ver(0); }); b.disabled = !permiso;
       ch.onchange = function () { permiso = ch.checked; b.disabled = !permiso; };
       pon(ul, lab, b);
