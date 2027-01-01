@@ -131,7 +131,7 @@ function cycPhasesHTML(c){const k=c.ciclo;if(!k||!k.inicio||k.anticonceptivo||k.
   <p>${CYC_INFO[p]}</p><div class="ncycadv"><div><b>🍽️ En tu plato</b><span>${ad[0]}</span></div><div><b>🏋️ En tu entreno</b><span>${ad[1]}</span></div></div></details>`}).join("");
  return`<div class="npanel"><h2>Tus fases</h2><p class="nsmall nmuted">Calculadas con tu ciclo de ${k.len||28} días. Toca una para verla.</p>${items}
   <p class="nsmall nmuted">Tu plan no cambia por la fase: los estudios ven diferencias muy pequeñas y distintas en cada mujer, así que lo que manda es cómo te sientes cada día (<a href="https://doi.org/10.1007/s40279-020-01319-3" target="_blank" rel="noopener">McNulty et al. 2020</a>). Las fechas son una estimación: no sirven como método anticonceptivo.</p></div>`}
-function cyclePageHTML(c){if(!cycWoman(c)||(cycNA(c)&&!(c.ciclo&&c.ciclo.inicio)))return"";
+function cyclePageHTML(c){if(!cycWoman(c)||sinReglaEtapa(c)||(cycNA(c)&&!(c.ciclo&&c.ciclo.inicio)))return"";
  const cdn=cycCountdown(c);
  return`<span id="nsync" class="nsmall nmuted"></span>${cdn?`<div class="ncd"><b>${cdn.big}</b><span>${cdn.sub}</span></div>`:""}${cCiclo(c)}${cycPhasesHTML(c)}`}
 function regress(pts){const n=pts.length;if(n<2)return 0;const x0=pts[0][0];let sx=0,sy=0,sxx=0,sxy=0;pts.forEach(([d,w])=>{const x=diffD(x0,d);sx+=x;sy+=w;sxx+=x*x;sxy+=x*w});return(n*sxy-sx*sy)/(n*sxx-sx*sx||1)}
@@ -482,8 +482,8 @@ let S=null;const URLS={};const MINDIFF={},DEXDIFF={};
 window.EYLNutri={intakeCheck:function(o){const id=o.client.id;return Promise.all([o.sb.from("nutri_plan").select("data").eq("cliente_id",id).maybeSingle(),o.sb.from("nutri_cliente").select("data").eq("cliente_id",id).maybeSingle()]).then(([a,b])=>{if(a.error||b.error)return false;return intakeNeed({...(a.data?a.data.data:{}),...(b.data?b.data.data:{})})},()=>false)},
  cycleBanner:function(o){const box=document.createElement("div");box.className="cycbanner";box.hidden=true;const id=o.client&&o.client.id;if(!id)return box;
   if(CYCC[id]){cycBannerFill(box,CYCC[id].ciclo,o.go);return box}
-  o.sb.from("nutri_cliente").select("data").eq("cliente_id",id).maybeSingle().then(r=>{const k=r&&r.data&&r.data.data?r.data.data.ciclo:null;CYCC[id]={ciclo:k||null};cycBannerFill(box,k,o.go)},()=>{});return box},
- cycleToday:function(o){const id=o.client&&o.client.id;if(!id)return Promise.resolve(null);const f=k=>{if(!k||!k.inicio)return null;const c={ciclo:k};const d=cycleDay(c,TODAY),[ph,lab]=cyclePhase(c,d);return{dia:d,fase:ph,label:lab,entreno:(CYC_ADV[ph]||CYC_ADV.gen)[1]}};if(CYCC[id])return Promise.resolve(f(CYCC[id].ciclo));return o.sb.from("nutri_cliente").select("data").eq("cliente_id",id).maybeSingle().then(r=>{const k=r&&r.data&&r.data.data?r.data.data.ciclo:null;CYCC[id]={ciclo:k||null};return f(k)},()=>null)},
+  o.sb.from("nutri_cliente").select("data").eq("cliente_id",id).maybeSingle().then(r=>{const k=r&&r.data&&r.data.data&&!sinReglaEtapa(r.data.data)?r.data.data.ciclo:null;CYCC[id]={ciclo:k||null};cycBannerFill(box,k,o.go)},()=>{});return box},
+ cycleToday:function(o){const id=o.client&&o.client.id;if(!id)return Promise.resolve(null);const f=k=>{if(!k||!k.inicio)return null;const c={ciclo:k};const d=cycleDay(c,TODAY),[ph,lab]=cyclePhase(c,d);return{dia:d,fase:ph,label:lab,entreno:(CYC_ADV[ph]||CYC_ADV.gen)[1]}};if(CYCC[id])return Promise.resolve(f(CYCC[id].ciclo));return o.sb.from("nutri_cliente").select("data").eq("cliente_id",id).maybeSingle().then(r=>{const k=r&&r.data&&r.data.data&&!sinReglaEtapa(r.data.data)?r.data.data.ciclo:null;CYCC[id]={ciclo:k||null};return f(k)},()=>null)},
  view:function(o){const root=document.createElement("div");root.className="nu";root.innerHTML='<p class="nmuted" style="text-align:center;padding:40px 0">Cargando nutrición…</p>';start(o,root);return root},
  habitsView:function(o){const root=document.createElement("div");root.className="nu";root.innerHTML='<p class="nmuted" style="text-align:center;padding:40px 0">Cargando tus hábitos…</p>';start(Object.assign({},o,{only:"habitos",coach:false,onDone:null}),root);return root},
 cycleView:function(o){const root=document.createElement("div");root.className="nu nuciclo";root.innerHTML='<p class="nmuted" style="text-align:center;padding:40px 0">Cargando tu ciclo…</p>';start(Object.assign({},o,{only:"ciclo",coach:false,onDone:null}),root);return root},
@@ -841,8 +841,10 @@ function clientHTML(c){
  const body={inicio:cInicio,comida:cComida,dieta:cDieta,hoy:cHoy,medidas:cMedidas}[S.ctab](c);
  return `<div class="ntabs" role="tablist">${CT.map(([k,l])=>`<button type="button" role="tab" data-ctab="${k}" aria-selected="${S.ctab===k}">${l}</button>`).join("")}</div><span id="nsync" class="nsmall nmuted"></span>${body}`;
 }
+/* Embarazo o posmenopausia: no hay regla que apuntar ni predecir. En perimenopausia y posparto sí puede haberla. */
+function sinReglaEtapa(c){const e=(c&&c.etapa)||{},t=e.tipo||(((c&&c.entrevistaCli)||{}).data||{}).situacion;return t==="embarazo"||(t==="menopausia"&&(/^post/.test(e.estadio||"")||e.meno==="post"))}
 function cCiclo(c){
- if(!cycWoman(c)||cycNA(c))return"";
+ if(!cycWoman(c)||cycNA(c)||sinReglaEtapa(c))return"";
  if(!c.ciclo||!c.ciclo.inicio)return`<div class="npanel"><h2>Tu ciclo</h2><p class="nsmall nmuted">Apunta tu última regla y empieza a ver cómo te afecta.</p>
   <form class="nrow" data-form="cicloini"><label class="nf" style="flex:1 1 140px">Primer día de tu última regla<input type="date" name="fecha" max="${TODAY}" required></label><button class="btn primary small" type="submit" style="align-self:end">Guardar</button></form></div>`;
  const k=c.ciclo,cd=cycleDay(c,TODAY),[ph,lab]=cyclePhase(c,cd),hoy=(c.cicloLog||{})[TODAY]||{},sint=hoy.s||[];

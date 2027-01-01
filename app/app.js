@@ -587,9 +587,10 @@
   }
   function cicloView() {
     var main = el("main", { class: "day ciclo" });
-    if (window.EYLMujer && api.sb) main.appendChild(window.EYLMujer.card({ sb: api.sb, client: ST.client, flash: flash }));
+    if (window.EYLMujer && api.sb) main.appendChild(window.EYLMujer.card({ sb: api.sb, client: ST.client, soloAviso: true }));
     if (window.EYLNutri && window.EYLNutri.cycleView && api.sb) main.appendChild(window.EYLNutri.cycleView({ sb: api.sb, client: ST.client, flash: flash }));
     if (window.EYLEtapa && window.EYLEtapa.page && api.sb) main.appendChild(window.EYLEtapa.page({ sb: api.sb, client: ST.client, flash: flash, onChange: function () { checkCicloTab(ST.client); if (UI.view === "ciclo") render(); } }));
+    if (window.EYLMujer && api.sb) main.appendChild(window.EYLMujer.card({ sb: api.sb, client: ST.client, flash: flash, sinAviso: true }));
     return main;
   }
   // Cliente: Nutrición y Control quedan dentro de «Más» para que el inicio sea solo el entreno.

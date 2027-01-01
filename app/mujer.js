@@ -36,6 +36,14 @@
     return n > tope ? { dias: n } : null;
   }
 
+  /* La pregunta de la regla abundante solo tiene sentido si hay regla. */
+  function hayRegla(d) {
+    var e = (d.entrevistaCli && d.entrevistaCli.data) || {}, et = d.etapa || {}, t = et.tipo || e.situacion;
+    if (t === "embarazo") return false;
+    if (t === "menopausia") return !(/^post/.test(et.estadio || "") || et.meno === "post");
+    if (t === "posparto") { var k = d.ciclo || {}; return !!(k.inicio && (!et.parto || k.inicio > et.parto)); }
+    return true;
+  }
   function h(tag, attrs, kids) {
     var e = document.createElement(tag);
     Object.keys(attrs || {}).forEach(function (a) {
@@ -66,7 +74,8 @@
     var id = o.client.id;
     todo(o.sb, id).then(pinta).catch(function () {});
     function pinta(d, editar) {
-      var f = falta(d), s = d.salud;
+      var f = o.sinAviso ? null : falta(d), s = d.salud;
+      var preg = PREG.filter(function (p) { return p.k !== "abundante" || hayRegla(d); });
       box.innerHTML = ""; box.hidden = true;
       if (f) {
         box.appendChild(h("p", { class: "tkick", text: "⚠️ Tu regla" }));
@@ -78,10 +87,10 @@
       box.appendChild(h("p", { class: "tkick", text: "🩺 Para cuidarte mejor" }));
       if (!s || editar === true) {
         var resp = Object.assign({}, s);
-        box.appendChild(h("p", { class: "meta", text: "Cuatro preguntas. Solo las veis tú y tu entrenador." }));
+        box.appendChild(h("p", { class: "meta", text: "Unas preguntas rápidas. Solo las veis tú y tu entrenador." }));
         var guardar = h("button", { class: "btn primary", type: "button", text: "Guardar" });
-        function comprueba() { guardar.disabled = PREG.some(function (p) { return !resp[p.k]; }); }
-        PREG.forEach(function (p) {
+        function comprueba() { guardar.disabled = preg.some(function (p) { return !resp[p.k]; }); }
+        preg.forEach(function (p) {
           var ops = p.o.map(function (x) {
             var b = h("button", { type: "button", class: "btn " + (resp[p.k] === x[0] ? "primary" : "ghost"), "aria-pressed": String(resp[p.k] === x[0]), text: x[1] });
             b.onclick = function () {
@@ -103,7 +112,7 @@
         box.appendChild(guardar);
         return;
       }
-      var si = PREG.filter(function (p) { return s[p.k] && s[p.k] !== "no"; });
+      var si = preg.filter(function (p) { return s[p.k] && s[p.k] !== "no"; });
       if (!si.length) box.appendChild(h("p", { class: "meta", text: "Respuestas guardadas. Si algo cambia, actualízalas." }));
       si.forEach(function (p) { box.appendChild(h("p", { text: CONSEJO[p.k] })); });
       var cambiar = h("button", { class: "btn ghost", type: "button", text: "Cambiar respuestas" });
@@ -128,5 +137,5 @@
     return box;
   }
 
-  window.EYLMujer = { card: card, coachCard: coachCard, falta: falta };
+  window.EYLMujer = { card: card, coachCard: coachCard, falta: falta, hayRegla: hayRegla };
 })();
