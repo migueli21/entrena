@@ -327,7 +327,8 @@
       }
       if (!ST.PLAN) {
         if (asCoach) { noPlanScreen(); }
-        else { shell([topbar(), el("header", { class: "top" }, [el("div", { class: "logo", role: "img", "aria-label": "Entrena Your Life" }), el("div", { class: "brand" }, [el("span", { class: "mark", text: "EYL" }), el("span", { class: "brandname", text: "Entrena Your Life" })]), el("h1", { text: c.nombre || "Hola" }), el("p", { class: "goal", text: "Tu entreno está en camino. Mientras, empieza por la nutrición." })]), nutriView()]); }
+        else { shell([topbar(), el("header", { class: "top" }, [el("div", { class: "logo", role: "img", "aria-label": "Entrena Your Life" }), el("div", { class: "brand" }, [el("span", { class: "mark", text: "EYL" }), el("span", { class: "brandname", text: "Entrena Your Life" })]), el("h1", { text: c.nombre || "Hola" }), el("p", { class: "goal", text: "Tu entreno está en camino. Mientras, empieza por la nutrición." })]),
+          window.EYLPrimeros && api.sb ? window.EYLPrimeros.card({ sb: api.sb, client: c, plan: null, flash: flash, ir: irPaso }) : null, nutriView()]); }
         return;
       }
       if (UI.w == null || UI.w >= ST.PLAN.semanas.length) UI.w = currentWeek();
@@ -351,6 +352,17 @@
       t = t || null; lsSet("eyl-ciclotab-" + c.id, t);
       if (t !== ST.cicloTab) { ST.cicloTab = t; if (ST.PLAN && document.querySelector("header.top.withseg")) render(); }
     });
+  }
+  // botón de «Tus primeros pasos»: lleva a donde se hace cada cosa
+  function irPaso(k) {
+    if (k === "entrevista") { ST.intakeSkip = false; intakeScreen(ST.client); return; }
+    if (!ST.PLAN) { var n = document.querySelector(".ntabs"); if (n) n.scrollIntoView(); return; } // sin plan, la nutrición ya está debajo
+    UI.view = "nutri"; render(); window.scrollTo(0, 0);
+    abrirMedidas(0);
+  }
+  function abrirMedidas(n) { // la nutrición carga sola: se espera a su pestaña «Medidas»
+    var b = [].filter.call(document.querySelectorAll(".ntabs button"), function (x) { return /medidas/i.test(x.textContent); })[0];
+    if (b) b.click(); else if (n < 20) setTimeout(function () { abrirMedidas(n + 1); }, 150);
   }
   function intakeScreen(c) {
     shell([topbar(),
@@ -500,6 +512,11 @@
       if (d.libre && !ST.editing) main.appendChild(extraHead());
       if (!ST.editing && window.EYLNutri && api.sb) main.appendChild(window.EYLNutri.cycleBanner({ sb: api.sb, client: ST.client, go: ST.mode === "entrenador" ? null : function () { UI.view = ST.cicloTab ? "ciclo" : "nutri"; render(); window.scrollTo(0, 0); } }));
       if (!ST.editing && window.EYLEtapa && api.sb) main.appendChild(window.EYLEtapa.banner({ sb: api.sb, client: ST.client, coach: ST.mode === "entrenador", flash: flash }));
+      if (!ST.editing && window.EYLPrimeros && api.sb) {
+        if (ST.mode === "entrenador") { if (!ST.coachWrite) main.appendChild(window.EYLPrimeros.coachCard({ sb: api.sb, client: ST.client, plan: ST.PLAN, flash: flash,
+          save: function () { return api.savePlan(ST.clientId, ST.PLAN); }, rerender: render })); }
+        else if (!ST.readOnly) main.appendChild(window.EYLPrimeros.card({ sb: api.sb, client: ST.client, plan: ST.PLAN, flash: flash, ir: irPaso }));
+      }
       if (!ST.editing && window.EYLAviso && api.sb) { // aviso del entrenador: el cliente lo lee arriba; el entrenador lo escribe aquí
         if (ST.mode === "entrenador" && !ST.coachWrite) main.appendChild(window.EYLAviso.coachCard({ sb: api.sb, client: ST.client, plan: ST.PLAN, flash: flash,
           save: function () { return api.savePlan(ST.clientId, ST.PLAN); }, rerender: render }));

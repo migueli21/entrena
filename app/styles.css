@@ -350,3 +350,10 @@ button.prevhint{cursor:pointer;min-height:40px}
 .movinf h3{margin:0 0 4px;font-size:16px}
 .movinf p{margin:4px 0}
 .movinf .movlista{margin:0;padding-left:20px}
+
+/* «Tus primeros pasos» */
+.pasos ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.pasos .pasot{font-weight:700}
+.pasos li.hecho .pasot{font-weight:400;color:var(--muted)}
+.pasos li .meta{margin:2px 0 6px}
+.pasos a.btn{text-decoration:none;text-align:center}
