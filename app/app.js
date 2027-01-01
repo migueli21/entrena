@@ -302,7 +302,7 @@
   function openClient(c, asCoach) {
     ST.client = c; ST.clientId = c.id; ST.readOnly = asCoach; ST.coachWrite = false; ST.editing = false; ST.dirty = false;
     UI = lsGet("eyl-ui-" + c.id, { w: null, d: 0, view: "entreno" });
-    if (!asCoach && /^(hoy|mas|nutri|segui|ciclo)$/.test(UI.view)) UI.view = "entreno"; // el cliente siempre entra por su entreno
+    if (!asCoach && /^(hoy|mas|nutri|segui|ciclo|habitos)$/.test(UI.view)) UI.view = "entreno"; // el cliente siempre entra por su entreno
     ST.cicloTab = asCoach ? null : lsGet("eyl-ciclotab-" + c.id, null); // pestaña «Mi ciclo» solo para mujeres (se confirma al leer sus datos)
     if (!asCoach) checkCicloTab(c);
     window.EYL_MUJER = !!lsGet("eyl-mujer-" + c.id, false); checkMujer(c); // muñeco de mujer en el mapa y en «Cómo se hace»
@@ -484,7 +484,9 @@
     else kids.push(topbar());
     kids.push(header());
     if (UI.view === "ciclo" && ST.cicloTab && !ST.editing) {
-      kids.push(cicloView());
+      kids.push(backToMas()); kids.push(cicloView());
+    } else if (UI.view === "habitos" && ST.mode !== "entrenador" && !ST.editing) {
+      kids.push(backToMas()); kids.push(habitosView());
     } else if (UI.view === "mas" && !ST.editing) {
       kids.push(masView());
     } else if (UI.view === "nutri" && !ST.editing) {
@@ -525,6 +527,10 @@
       }
       if (ST.mode !== "entrenador" && !ST.readOnly && window.EYLHoy && api.sb) hacer.appendChild(window.EYLHoy.card({ sb: api.sb, client: ST.client, flash: flash,
         go: function (view, k) { UI.view = view; UI.sgTab = k === "checkin" ? "checkin" : null; render(); window.scrollTo(0, 0); } }));
+        if (window.EYLMujer && api.sb) {
+          if (ST.mode === "entrenador") hacer.appendChild(window.EYLMujer.coachCard({ sb: api.sb, client: ST.client }));
+          else if (ST.cicloTab && !ST.readOnly) hacer.appendChild(window.EYLMujer.card({ sb: api.sb, client: ST.client, soloAviso: true }));
+        }
         sesion.appendChild(dateRow());
         if (list.length && !d.libre && UI.d < 100) { var gc = goalCard(d); if (gc) sesion.appendChild(gc); sesion.appendChild(briefCard(d)); }
       if (!ST.editing && window.EYLNutri && api.sb) sesion.appendChild(window.EYLNutri.cycleBanner({ sb: api.sb, client: ST.client, go: ST.mode === "entrenador" ? null : function () { UI.view = ST.cicloTab ? "ciclo" : "nutri"; render(); window.scrollTo(0, 0); } }));
@@ -574,8 +580,14 @@
     return window.EYLSegui.view({ sb: api.sb, coach: ST.mode === "entrenador", client: ST.client, flash: flash, tab: tab });
   }
   // Clienta: «Mi ciclo» reúne la cuenta atrás, las fases y su etapa (menopausia, embarazo o posparto).
+  function habitosView() {
+    var main = el("main", { class: "day" });
+    if (window.EYLNutri && window.EYLNutri.habitsView && api.sb) main.appendChild(window.EYLNutri.habitsView({ sb: api.sb, client: ST.client, flash: flash }));
+    return main;
+  }
   function cicloView() {
     var main = el("main", { class: "day ciclo" });
+    if (window.EYLMujer && api.sb) main.appendChild(window.EYLMujer.card({ sb: api.sb, client: ST.client, flash: flash }));
     if (window.EYLNutri && window.EYLNutri.cycleView && api.sb) main.appendChild(window.EYLNutri.cycleView({ sb: api.sb, client: ST.client, flash: flash }));
     if (window.EYLEtapa && window.EYLEtapa.page && api.sb) main.appendChild(window.EYLEtapa.page({ sb: api.sb, client: ST.client, flash: flash, onChange: function () { checkCicloTab(ST.client); if (UI.view === "ciclo") render(); } }));
     return main;
@@ -589,7 +601,9 @@
         el("span", { class: "chev", "aria-hidden": "true", text: "›" })]);
     }
     return el("main", { class: "day mas" }, [
-      el("p", { class: "maslead", text: "Lo importante está en Entreno. Aquí tienes lo demás, para cuando lo necesites." }),
+      el("p", { class: "maslead", text: "Tu entreno está en «Entreno» y lo del día en «Hoy». Aquí tienes lo demás." }),
+      ST.cicloTab ? item("🌙", ST.cicloTab, "En qué día estás, tus fases y qué te conviene", "ciclo") : null,
+      item("🚶", "Hábitos", "Lo que suma fuera del entreno y de la comida", "habitos"),
       item("🍽️", "Nutrición", "Tu plan de comidas, peso, medidas y fotos", "nutri"),
       item("📋", "Control", "Check-in semanal, tests y qué hacer si algo duele", "segui")
     ]);
@@ -616,11 +630,9 @@
       ].concat(ST.mode === "entrenador" ? [
         el("button", { type: "button", role: "tab", "aria-selected": String(UI.view === "nutri"), class: UI.view === "nutri" ? "on" : "", text: "Nutrición", onclick: function () { UI.view = "nutri"; render(); } }),
         el("button", { type: "button", role: "tab", "aria-selected": String(UI.view === "segui"), class: UI.view === "segui" ? "on" : "", text: "Control", onclick: function () { UI.view = "segui"; render(); } })
-      ] : (ST.cicloTab ? [
-        el("button", { type: "button", role: "tab", "aria-selected": String(UI.view === "ciclo"), class: UI.view === "ciclo" ? "on" : "", text: ST.cicloTab, onclick: function () { UI.view = "ciclo"; render(); window.scrollTo(0, 0); } })
-      ] : []).concat([
-        el("button", { type: "button", role: "tab", "aria-selected": String(/^(mas|nutri|segui)$/.test(UI.view)), class: /^(mas|nutri|segui)$/.test(UI.view) ? "on" : "", text: "Más", onclick: function () { UI.view = "mas"; render(); } })
-      ])))
+      ] : [
+        el("button", { type: "button", role: "tab", "aria-selected": String(/^(mas|nutri|segui|ciclo|habitos)$/.test(UI.view)), class: /^(mas|nutri|segui|ciclo|habitos)$/.test(UI.view) ? "on" : "", text: "Más", onclick: function () { UI.view = "mas"; render(); } })
+      ]))
     ]);
   }
   function nav(weeksOnly) {

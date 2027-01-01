@@ -364,3 +364,7 @@ button.prevhint{cursor:pointer;min-height:40px}
 .secct{margin:8px 0 0;font-size:18px}
 .seg .punto{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--warn);margin-left:4px;vertical-align:super}
 @media (max-width:420px){.top.withseg .seg button{font-size:14px;padding-inline:2px;letter-spacing:0}}
+
+/* salud de la mujer */
+.salud p{margin:0}
+.salud .preg{display:grid;gap:6px}
