@@ -3009,7 +3009,7 @@ EYL.ejercicios.push({
   var PASOS = [
     { t: '1. Sentadilla', d: 'sentadilla', nota: 'Brazos arriba, de perfil. Para en el punto más bajo.', botones: [
       { k: 'sent', texto: 'Elegir vídeo', ids: ['tobillo', 'rodilla', 'caderaFlex', 'hombroFlex'], lados: ['izq', 'der'], metodo: 'patron' }] },
-    { t: '2. Zancada', d: 'zancadaD', nota: 'Mide la pierna de delante y, aparte, la de atrás.', botones: [
+    { t: '2. Zancada', d: 'zancadaD', nota: 'Mide la pierna de delante y, aparte, la de atrás. En «atrás», pon la rodilla en la pierna de atrás, no en la de delante.', botones: [
       { k: 'zdi', texto: 'Izquierda delante', ids: ['tobillo', 'rodilla', 'caderaFlex'], lados: ['izq'], metodo: 'patron' },
       { k: 'zdd', texto: 'Derecha delante', ids: ['tobillo', 'rodilla', 'caderaFlex'], lados: ['der'], metodo: 'patron' },
       { k: 'zai', texto: 'Izquierda atrás', ids: ['caderaExt'], lados: ['izq'], metodo: 'patron' },
@@ -3436,9 +3436,9 @@ EYL.ejercicios.push({
       var previa = r[0].movilidad, per = app.pers();
       EYL.videos = {}; EYL.molestias = {};
       c.envio.videos.forEach(function (v, i) { EYL.videos[v.k] = r[i + 1]; EYL.molestias[v.k] = v.dolor; });
-      if (per.cliente !== c.id) { // si ya se estaba revisando, no se pierde lo medido
+      if (per.cliente !== c.id || per.envio !== c.envio.fecha) { // solo se conserva lo medido de este mismo envío
         per = JSON.parse(JSON.stringify((previa && previa.cuerpo) || per));
-        per.val = null; per.cliente = c.id;
+        per.val = null; per.cliente = c.id; per.envio = c.envio.fecha;
         app.ponPers(per);
       } else app.alCambiarPersona();
       revisando(c);
