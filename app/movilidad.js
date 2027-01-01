@@ -112,7 +112,7 @@
   function render(list, excl, prio) {
     var p = pick(list, excl, prio);
     var kids = [
-      h("p", { class: "meta", text: (p.foco.length ? "Hoy, según tu sesión: " + p.foco.join(", ") + "." : "Movilidad general para hoy.") + (prio && prio.length ? " Primero, lo que te salió en tu prueba." : "") }),
+      h("p", { class: "meta", text: (p.foco.length ? "Hoy, según tu sesión: " + p.foco.join(", ") + "." : "Movilidad general para hoy.") + (prio && p.sel.some(function (m) { return prio.indexOf(m.id) >= 0; }) ? " Incluye lo que te salió en tu prueba." : "") }),
       h("ol", { class: "preplist mov" }, p.sel.map(item))
     ];
     if (p.resto.length) {
