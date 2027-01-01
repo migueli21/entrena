@@ -357,3 +357,10 @@ button.prevhint{cursor:pointer;min-height:40px}
 .pasos li.hecho .pasot{font-weight:400;color:var(--muted)}
 .pasos li .meta{margin:2px 0 6px}
 .pasos a.btn{text-decoration:none;text-align:center}
+
+/* Pestaña «Hoy» */
+.secc{display:grid;gap:12px;min-width:0}
+.secc:not(:has(> :not(h2):not([hidden]))){display:none}
+.secct{margin:8px 0 0;font-size:18px}
+.seg .punto{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--warn);margin-left:4px;vertical-align:super}
+@media (max-width:420px){.top.withseg .seg button{font-size:14px;padding-inline:2px;letter-spacing:0}}

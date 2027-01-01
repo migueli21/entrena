@@ -302,7 +302,7 @@
   function openClient(c, asCoach) {
     ST.client = c; ST.clientId = c.id; ST.readOnly = asCoach; ST.coachWrite = false; ST.editing = false; ST.dirty = false;
     UI = lsGet("eyl-ui-" + c.id, { w: null, d: 0, view: "entreno" });
-    if (!asCoach && /^(mas|nutri|segui|ciclo)$/.test(UI.view)) UI.view = "entreno"; // el cliente siempre entra por su entreno
+    if (!asCoach && /^(hoy|mas|nutri|segui|ciclo)$/.test(UI.view)) UI.view = "entreno"; // el cliente siempre entra por su entreno
     ST.cicloTab = asCoach ? null : lsGet("eyl-ciclotab-" + c.id, null); // pestaña «Mi ciclo» solo para mujeres (se confirma al leer sus datos)
     if (!asCoach) checkCicloTab(c);
     window.EYL_MUJER = !!lsGet("eyl-mujer-" + c.id, false); checkMujer(c); // muñeco de mujer en el mapa y en «Cómo se hace»
@@ -501,51 +501,68 @@
       if (ST.editing && UI.d >= 100) UI.d = 0;
       kids.push(nav());
       var d = day(), list = ST.editing ? d.ej : dayEx(d);
+      var enHoy = UI.view === "hoy" && !ST.editing; // «Hoy»: todo lo que hay que saber, hacer o apuntar ese día
       var main = el("main", { class: "day" + (ST.readOnly ? " ro" : "") });
       if (ST.coachWrite && !ST.editing) main.appendChild(el("div", { class: "coachwrite", role: "status" }, [
         el("b", { text: "Estás apuntando por " + (ST.client.nombre || "el cliente") }),
         el("span", { text: "Lo que escribas se guarda en su registro y lo verá en su app." })]));
       if (ST.editing) main.appendChild(editDayHead(d));
-      else main.appendChild(dateRow());
-      if (!ST.editing && ST.mode !== "entrenador" && !ST.readOnly) { var wr = weekReminder(), nr = noteReminder(); if (wr) main.appendChild(wr); if (nr) main.appendChild(nr); }
-      if (!ST.editing && ST.readOnly && !ST.coachWrite) { var cn = coachNoteCard(); if (cn) main.appendChild(cn); }
-      if (d.libre && !ST.editing) main.appendChild(extraHead());
-      if (!ST.editing && window.EYLNutri && api.sb) main.appendChild(window.EYLNutri.cycleBanner({ sb: api.sb, client: ST.client, go: ST.mode === "entrenador" ? null : function () { UI.view = ST.cicloTab ? "ciclo" : "nutri"; render(); window.scrollTo(0, 0); } }));
-      if (!ST.editing && window.EYLEtapa && api.sb) main.appendChild(window.EYLEtapa.banner({ sb: api.sb, client: ST.client, coach: ST.mode === "entrenador", flash: flash }));
-      if (!ST.editing && window.EYLPrimeros && api.sb) {
-        if (ST.mode === "entrenador") { if (!ST.coachWrite) main.appendChild(window.EYLPrimeros.coachCard({ sb: api.sb, client: ST.client, plan: ST.PLAN, flash: flash,
-          save: function () { return api.savePlan(ST.clientId, ST.PLAN); }, rerender: render })); }
-        else if (!ST.readOnly) main.appendChild(window.EYLPrimeros.card({ sb: api.sb, client: ST.client, plan: ST.PLAN, flash: flash, ir: irPaso }));
-      }
+      if (enHoy) {
+        var hacer = seccion("Por hacer"), sesion = seccion("Para el entreno de hoy"), segui = seccion("Tu seguimiento");
+        if (ST.mode !== "entrenador" && !ST.readOnly) { var wr = weekReminder(), nr = noteReminder(); if (wr) hacer.appendChild(wr); if (nr) hacer.appendChild(nr); }
+        if (ST.readOnly && !ST.coachWrite) { var cn = coachNoteCard(); if (cn) segui.appendChild(cn); }
       if (!ST.editing && window.EYLAviso && api.sb) { // aviso del entrenador: el cliente lo lee arriba; el entrenador lo escribe aquí
-        if (ST.mode === "entrenador" && !ST.coachWrite) main.appendChild(window.EYLAviso.coachCard({ sb: api.sb, client: ST.client, plan: ST.PLAN, flash: flash,
+        if (ST.mode === "entrenador" && !ST.coachWrite) hacer.appendChild(window.EYLAviso.coachCard({ sb: api.sb, client: ST.client, plan: ST.PLAN, flash: flash,
           save: function () { return api.savePlan(ST.clientId, ST.PLAN); }, rerender: render }));
-        if (ST.mode === "entrenador" && window.EYLTecnica && window.EYLTecnica.pendingCard) main.appendChild(window.EYLTecnica.pendingCard({ sb: api.sb, client: ST.client, plan: ST.PLAN }));
-        if (ST.mode !== "entrenador") main.appendChild(window.EYLAviso.clientCard({ sb: api.sb, client: ST.client, plan: ST.PLAN, flash: flash, coachName: CFG.ENTRENADOR }));
-        if (ST.mode !== "entrenador" && !ST.readOnly && window.EYLTecnica && window.EYLTecnica.consentCard) main.appendChild(window.EYLTecnica.consentCard({ sb: api.sb, client: ST.client, flash: flash, coachName: CFG.ENTRENADOR }));
+        if (ST.mode === "entrenador" && window.EYLTecnica && window.EYLTecnica.pendingCard) hacer.appendChild(window.EYLTecnica.pendingCard({ sb: api.sb, client: ST.client, plan: ST.PLAN }));
+        if (ST.mode !== "entrenador") hacer.appendChild(window.EYLAviso.clientCard({ sb: api.sb, client: ST.client, plan: ST.PLAN, flash: flash, coachName: CFG.ENTRENADOR }));
+        if (ST.mode !== "entrenador" && !ST.readOnly && window.EYLTecnica && window.EYLTecnica.consentCard) hacer.appendChild(window.EYLTecnica.consentCard({ sb: api.sb, client: ST.client, flash: flash, coachName: CFG.ENTRENADOR }));
       }
-      if (!ST.editing && window.EYLMovimiento && api.sb) main.appendChild(window.EYLMovimiento.card({ sb: api.sb, client: ST.client, coach: ST.mode === "entrenador",
-        alLlegar: function () { if (UI.view === "entreno" && !ST.editing) render(); } }));
-      if (!ST.editing && list.length && !d.libre && UI.d < 100) { var gc = goalCard(d); if (gc) main.appendChild(gc); main.appendChild(briefCard(d)); }
-      if (!ST.editing && ST.mode !== "entrenador" && !ST.readOnly && window.EYLHoy && api.sb) main.appendChild(window.EYLHoy.card({ sb: api.sb, client: ST.client, flash: flash,
+      if (!ST.editing && window.EYLPrimeros && api.sb) {
+        if (ST.mode === "entrenador") { if (!ST.coachWrite) hacer.appendChild(window.EYLPrimeros.coachCard({ sb: api.sb, client: ST.client, plan: ST.PLAN, flash: flash,
+          save: function () { return api.savePlan(ST.clientId, ST.PLAN); }, rerender: render })); }
+        else if (!ST.readOnly) hacer.appendChild(window.EYLPrimeros.card({ sb: api.sb, client: ST.client, plan: ST.PLAN, flash: flash, ir: irPaso }));
+      }
+      if (ST.mode !== "entrenador" && !ST.readOnly && window.EYLHoy && api.sb) hacer.appendChild(window.EYLHoy.card({ sb: api.sb, client: ST.client, flash: flash,
         go: function (view, k) { UI.view = view; UI.sgTab = k === "checkin" ? "checkin" : null; render(); window.scrollTo(0, 0); } }));
-      if (!ST.editing && (list.length || dayAct(d).length)) main.appendChild(prepCard(d));
-      if (!list.length && !ST.editing && !d.libre) main.appendChild(el("p", { class: "empty", text: "Hoy no tienes entreno pautado. Descansa o sal a caminar un rato." }));
-      list.forEach(function (ex, i) { main.appendChild(ST.editing ? editCard(ex, i, d) : card(ex, i)); });
-      if (!ST.editing && !ST.readOnly && !ST.coachWrite) main.appendChild(addExtraBlock());
-      if (ST.editing) {
-        main.appendChild(el("button", { class: "btn ghost wide", type: "button", text: "+ Añadir ejercicio", onclick: function () {
-          d.ej.push({ id: uid(), n: "Nuevo ejercicio", uni: false, nota: "", g: [], series: [{ r: "8-10", d: "2 min" }] }); ST.dirty = true; render();
-        } }));
-      } else if (list.length) {
-        main.appendChild(sessionBlock());
-        main.appendChild(progressBlock());
-        if (!ST.readOnly) main.appendChild(finishBlock());
+        sesion.appendChild(dateRow());
+        if (list.length && !d.libre && UI.d < 100) { var gc = goalCard(d); if (gc) sesion.appendChild(gc); sesion.appendChild(briefCard(d)); }
+      if (!ST.editing && window.EYLNutri && api.sb) sesion.appendChild(window.EYLNutri.cycleBanner({ sb: api.sb, client: ST.client, go: ST.mode === "entrenador" ? null : function () { UI.view = ST.cicloTab ? "ciclo" : "nutri"; render(); window.scrollTo(0, 0); } }));
+      if (!ST.editing && window.EYLEtapa && api.sb) sesion.appendChild(window.EYLEtapa.banner({ sb: api.sb, client: ST.client, coach: ST.mode === "entrenador", flash: flash }));
+      if (list.length || dayAct(d).length) sesion.appendChild(prepCard(d));
+      if (!ST.editing && window.EYLMovimiento && api.sb) segui.appendChild(window.EYLMovimiento.card({ sb: api.sb, client: ST.client, coach: ST.mode === "entrenador",
+        alLlegar: function () { if (UI.view === "hoy" && !ST.editing) render(); } }));
+      if (list.length) { segui.appendChild(sessionBlock()); segui.appendChild(progressBlock()); }
+        main.appendChild(hacer); main.appendChild(sesion); main.appendChild(segui);
+      } else {
+        if (d.libre && !ST.editing) main.appendChild(extraHead());
+        if (!list.length && !ST.editing && !d.libre) main.appendChild(el("p", { class: "empty", text: "Hoy no tienes entreno pautado. Descansa o sal a caminar un rato." }));
+        list.forEach(function (ex, i) { main.appendChild(ST.editing ? editCard(ex, i, d) : card(ex, i)); });
+        if (!ST.editing && !ST.readOnly && !ST.coachWrite) main.appendChild(addExtraBlock());
+        if (ST.editing) {
+          main.appendChild(el("button", { class: "btn ghost wide", type: "button", text: "+ Añadir ejercicio", onclick: function () {
+            d.ej.push({ id: uid(), n: "Nuevo ejercicio", uni: false, nota: "", g: [], series: [{ r: "8-10", d: "2 min" }] }); ST.dirty = true; render();
+          } }));
+        } else if (list.length && !ST.readOnly) main.appendChild(finishBlock());
       }
       kids.push(main);
     }
     if (ST.mode === "entrenador" && !((UI.view === "nutri" || UI.view === "segui") && !ST.editing)) kids.push(coachBar());
     shell(kids);
+  }
+  function seccion(titulo) { return el("div", { class: "secc" }, [el("h2", { class: "secct", text: titulo })]); }
+  // punto en la pestaña «Hoy» cuando al cliente le queda algo por hacer o por ver
+  function marcaPendiente(boton) {
+    if (ST.mode === "entrenador" || ST.readOnly || !api.sb || !ST.client) return;
+    function pon() { if (!boton.querySelector(".punto")) boton.appendChild(el("span", { class: "punto", "aria-label": "Tienes algo pendiente" })); }
+    var id = ST.client.id, plan = ST.PLAN;
+    if (pendingWeek()) pon();
+    api.sb.from("nutri_cliente").select("data").eq("cliente_id", id).maybeSingle().then(function (r) {
+      var d = (r && r.data && r.data.data) || {}, av = plan && plan.aviso, inf = d.movilidad && d.movilidad.informe, visto = null;
+      try { visto = localStorage.getItem("eyl-mov-visto-" + id); } catch (e) {}
+      var nuevo = window.EYLPrimeros && window.EYLPrimeros.esNuevo(ST.client, plan) && !(d.entrevistaCli && d.pesos && d.pesos.length && d.perim && d.perim.length);
+      if ((av && av.texto && !(d.avisos && d.avisos[av.id])) || !d.consTecnica || (inf && inf.id !== visto) || nuevo) pon();
+    }, function () {});
   }
   function nutriView() {
     if (!window.EYLNutri || !api.sb) return el("p", { class: "err", text: "No se pudo cargar la nutrición. Recarga la página." });
@@ -593,6 +610,7 @@
       ]),
       ST.editing ? null : el("div", { class: "seg", role: "tablist", "aria-label": "Vista" }, [
         el("button", { type: "button", role: "tab", "aria-selected": String(UI.view === "entreno"), class: UI.view === "entreno" ? "on" : "", text: "Entreno", onclick: function () { UI.view = "entreno"; render(); } }),
+        (function () { var b = el("button", { type: "button", role: "tab", "aria-selected": String(UI.view === "hoy"), class: UI.view === "hoy" ? "on" : "", text: "Hoy", onclick: function () { UI.view = "hoy"; render(); window.scrollTo(0, 0); } }); marcaPendiente(b); return b; })(),
         el("button", { type: "button", role: "tab", "aria-selected": String(UI.view === "volumen"), class: UI.view === "volumen" ? "on" : "", text: "Volumen", onclick: function () { UI.view = "volumen"; render(); } }),
         el("button", { type: "button", role: "tab", "aria-selected": String(UI.view === "progresion"), class: UI.view === "progresion" ? "on" : "", text: "Progresión", onclick: function () { UI.view = "progresion"; render(); } }),
       ].concat(ST.mode === "entrenador" ? [
@@ -1301,7 +1319,7 @@
     ST.SGfor = ST.clientId; ST.SG = null;
     api.sb.from("seguimiento").select("data").eq("cliente_id", ST.clientId).maybeSingle().then(function (r) {
       if (r.error) return; ST.SG = (r.data && r.data.data) || { checkins: {}, tests: [] };
-      if (UI.view === "entreno" && !ST.editing) render();
+      if ((UI.view === "entreno" || UI.view === "hoy") && !ST.editing) render();
     }, function () {});
   }
   function sessionsIn(mon) {
@@ -1444,7 +1462,7 @@
         el("tbody", null, rows)])])
     ]);
   }
-  function refreshProgress() { var old = document.getElementById("progress"); if (old && UI.view === "entreno" && !ST.editing) old.replaceWith(progressBlock()); }
+  function refreshProgress() { var old = document.getElementById("progress"); if (old && UI.view === "hoy" && !ST.editing) old.replaceWith(progressBlock()); }
   function groupsOf(ex) { return ex.g && ex.g.length ? ex.g : ["Sin grupo"]; }
   function volumeView() {
     var w = UI.w, dias = week().dias, used = {}, plan = {}, done = {}, bodyPlan = [], bodyDone = [];

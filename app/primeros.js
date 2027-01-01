@@ -53,7 +53,7 @@
     ];
     if (plan && plan.pruebaMov) l.push({ k: "prueba", t: "Haz la prueba de movimiento",
       x: "4 vídeos cortos de perfil, con el móvil quieto y el cuerpo entero a la vista. La página te guía uno a uno.", ok: !!o.prueba, b: "Hacer la prueba" });
-    l.push({ k: "tecnica", t: "Decide si quieres revisión de técnica", x: "Acepta o rechaza enviar vídeos de tus ejercicios. Tienes la pregunta más abajo, en «Entreno».", ok: !!d.consTecnica });
+    l.push({ k: "tecnica", t: "Decide si quieres revisión de técnica", x: "Acepta o rechaza enviar vídeos de tus ejercicios. Tienes la pregunta en esta misma pestaña.", ok: !!d.consTecnica });
     return l;
   }
   function esNuevo(client, plan) { return !!(plan && plan.primeros) || String((client && client.created_at) || "") >= DESDE; }

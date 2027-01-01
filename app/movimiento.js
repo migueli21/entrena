@@ -44,7 +44,7 @@
         h("h3", { text: m.nombre }),
         m.adaptar ? h("p", null, [h("b", { text: "Hoy: " }), m.adaptar]) : null,
         m.ganar ? h("p", null, [h("b", { text: "Para ganar recorrido: " }), m.ganar]) : null,
-        videos.length ? h("p", null, [h("b", { text: "Movilidad: " }), videos.join(", ") + ". Te sale en «Antes de empezar»."]) : null
+        videos.length ? h("p", null, [h("b", { text: "Movilidad: " }), videos.join(", ") + ". Te sale aquí, en «Antes de empezar»."]) : null
       ]);
     });
     var ej = inf.ejercicios || [];
