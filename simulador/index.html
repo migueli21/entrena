@@ -133,6 +133,16 @@ table.comp { background:none; font-variant-numeric:tabular-nums; }
 .comp th:first-child, .comp td:first-child { text-align:left; padding-left:0; } .comp td:first-child { font:500 13.5px Barlow, sans-serif; }
 .comp .act { background:#ecebe4; } .comp td.max { font-weight:700; color:#1B5E20; }
 .lect { border-left:3px solid #1B5E20; padding:2px 0 2px 12px; margin:16px 0 6px; line-height:1.5; }
+
+/* ---------- planos ---------- */
+#abierto { margin:0; padding:5px 12px; font-size:11.5px; line-height:1.35; text-align:center; background:#FFF6D8; color:#5C4700; }
+#planos { display:grid; grid-template-columns:repeat(4,1fr); border-bottom:1px solid var(--linea); }
+#planos button { border:0; border-radius:0 !important; background:none; padding:9px 2px; font:600 15px "Barlow Condensed", "Arial Narrow", sans-serif; color:var(--gris); }
+#planos button + button { border-left:1px solid var(--linea); }
+#planos button.activa { background:var(--tinta); color:#fff; }
+#vistaAjustes { padding:0 14px 4px; font-size:12.5px; color:var(--gris); }
+#vistaAjustes label { display:flex; align-items:center; gap:8px; } #vistaAjustes input { flex:1; accent-color:var(--v2); } #vistaAjustes output { min-width:44px; text-align:right; }
+#vistaAjustes p { margin:0; font-size:11px; text-align:center; }
 </style>
 </head>
 <body>
@@ -144,7 +154,17 @@ table.comp { background:none; font-variant-numeric:tabular-nums; }
 <main>
   <section id="escena">
     <p class="aviso-modelo">Modelo didáctico: fuerzas calculadas, no es electromiografía ni medición de una persona.</p>
+    <div id="planos" role="group" aria-label="Plano">
+      <button type="button" data-v="perfil" class="activa" aria-pressed="true">Perfil</button>
+      <button type="button" data-v="frente" aria-pressed="false">Frente</button>
+      <button type="button" data-v="espalda" aria-pressed="false">Espalda</button>
+      <button type="button" data-v="arriba" aria-pressed="false">Arriba</button>
+    </div>
     <svg id="lienzo" role="img" aria-label="Figura de perfil con fuerzas"></svg>
+    <div id="vistaAjustes" hidden>
+      <label>Agarre <input type="range" id="agarre" min="0.1" max="0.9" step="0.01"> <output id="agarreCm"></output></label>
+      <p>Solo dibujo: anchura del cuerpo, codos y agarre. Los Nm se calculan de perfil.</p>
+    </div>
     <div class="capas">
       <label><input type="checkbox" id="verFuerzas" checked> Fuerzas</label>
       <label><input type="checkbox" id="verBrazos" checked> Brazo</label>
@@ -153,6 +173,7 @@ table.comp { background:none; font-variant-numeric:tabular-nums; }
     </div>
     <div id="chips" aria-label="Articulación destacada"></div>
     <p id="avisos" aria-live="polite"></p>
+    <p id="abierto" hidden>Pies abiertos: los Nm son solo los que se ven de perfil. La cadera también trabaja de lado y eso no se calcula: que baje el número <strong>no</strong> significa que trabaje menos.</p>
   </section>
 
   <nav id="pestanas">
@@ -200,7 +221,8 @@ table.comp { background:none; font-variant-numeric:tabular-nums; }
     <p class="limites">El reparto entre músculos es una estimación por anatomía y mecánica: indica quién <em>puede</em> hacer ese par, no cuánto se activa. No suma coactivaciones ni estabilizadores.</p>
     <details><summary>Fuentes y límites del modelo</summary>
       <ul>
-        <li>Estático 2D de perfil: sin velocidad, inercia, rozamiento ni presión abdominal. No estima compresión ni lesión.</li>
+        <li>Estático 2D de perfil: sin velocidad, inercia, rozamiento ni presión abdominal. No estima compresión ni lesión. Frente, espalda y arriba dibujan la misma postura; no calculan nada propio.</li>
+        <li>Anchura de pies: <a href="https://doi.org/10.1097/00005768-200106000-00019">Escamilla 2001</a>; <a href="https://doi.org/10.1519/JSC.0000000000004949">Larsen 2025</a>.</li>
         <li>Medidas y masas de los segmentos: <a href="https://doi.org/10.1016/0021-9290(95)00178-6">de Leva 1996</a> (cifras pendientes de verificar contra el artículo).</li>
         <li>Acciones de la cadera: <a href="https://doi.org/10.2519/jospt.2010.3025">Neumann 2010</a>.</li>
         <li>Sentadilla: <a href="https://doi.org/10.1007/s00421-019-04181-y">Kubo 2019</a>; <a href="https://doi.org/10.1519/JSC.0b013e31826791a7">Bryanton 2012</a>.</li>
@@ -351,7 +373,7 @@ table.comp { background:none; font-variant-numeric:tabular-nums; }
     var ang1 = Object.assign({ foot: 0, shank: 90, thigh: 90, lumbar: 90, thorax: 90, head: 90, upperArm: -90, forearm: -90 }, pose.angles);
     if (ang1.hand === undefined) ang1.hand = ang1.forearm;
     var ang2 = pose.angles2 ? Object.assign({ foot: 0, shank: ang1.shank, thigh: ang1.thigh }, pose.angles2) : null;
-    var proj = pose.proj || {}; // acortamiento en perspectiva (p. ej. codos abiertos)
+    var proj = Object.assign({}, pose.proj); // acortamiento en perspectiva (p. ej. codos abiertos)
     var avisos = [];
 
     function largo(s) { return S[s].len * (proj[s] === undefined ? 1 : proj[s]); }
@@ -360,7 +382,7 @@ table.comp { background:none; font-variant-numeric:tabular-nums; }
       function baja(angulos, suf) { // de la cadera hacia el pie
         P['knee' + suf] = sub(P.hip, mul(dir(angulos.thigh), largo('thigh')));
         P['ankle' + suf] = sub(P['knee' + suf], mul(dir(angulos.shank), largo('shank')));
-        var fd = dir(angulos.foot), L = S.foot.len;
+        var fd = dir(angulos.foot), L = largo('foot');
         var suelo = add(P['ankle' + suf], mul(v(fd.y, -fd.x), cuerpo.tobillo));
         P['heel' + suf] = sub(suelo, mul(fd, EYL.talonAtras * L));
         P['toe' + suf] = add(P['heel' + suf], mul(fd, L));
@@ -384,7 +406,10 @@ table.comp { background:none; font-variant-numeric:tabular-nums; }
       return EYL.punto(P, t);
     }
 
-    var P = calcula();
+    var P;
+    function resuelve() {
+    avisos = [];
+    P = calcula();
     (pose.ik || []).forEach(function (k) {
       var suf = k.leg === 2 ? '2' : '';
       var angulos = k.leg === 2 ? ang2 : ang1;
@@ -413,7 +438,40 @@ table.comp { background:none; font-variant-numeric:tabular-nums; }
       if (!r.alcanza) avisos.push('Con estas medidas no se llega a esa posición (' + k.end + ').');
       P = calcula();
     });
-    return { P: P, ang: ang1, ang2: ang2, avisos: avisos };
+    }
+    resuelve();
+    /* Pies separados y puntas abiertas: parte de cada hueso de la pierna sale del plano de perfil y aquí se ve más corto.
+     * La rodilla va en la línea del pie. Si la tibia la fija el ejercicio, su ángulo es el real (el del tobillo),
+     * y de perfil se ve más vertical. Si sale de la geometría (cadera y pie fijos), se calcula al revés y se repite. */
+    var ab = pose.abierta;
+    if (ab && (ab.sep || ab.punta)) {
+      var t = (ab.punta || 0) * RAD;
+      var tibiaFija = !(pose.ik || []).some(function (k) { return k.a === 'hip' && k.mid === 'knee'; });
+      var real = (ang1.shank - ang1.foot) * RAD, lat = null, corto = false;
+      for (var i = 0; i < 60; i++) {
+        var lado; // lo que la tibia se va de lado, en metros
+        proj.foot = Math.cos(t);
+        if (tibiaFija) {
+          lado = S.shank.len * Math.cos(real) * Math.sin(t);
+          proj.shank = Math.sqrt(1 - Math.pow(Math.cos(real) * Math.sin(t), 2));
+          ang1.shank = ang1.foot + Math.atan2(Math.sin(real), Math.cos(real) * Math.cos(t)) / RAD;
+        } else {
+          var c = Math.cos((ang1.shank - ang1.foot) * RAD) * Math.tan(t);
+          proj.shank = 1 / Math.sqrt(1 + c * c);
+          lado = S.shank.len * proj.shank * c;
+        }
+        var nuevo = (ab.sep || 0) / 2 + lado, max = 0.85 * S.thigh.len; // lo que se abre el muslo
+        corto = Math.abs(nuevo) > max;
+        nuevo = Math.max(-max, Math.min(max, nuevo));
+        var fin = lat !== null && Math.abs(nuevo - lat) < 1e-6;
+        lat = lat === null || fin ? nuevo : (lat + nuevo) / 2;
+        proj.thigh = Math.sqrt(1 - Math.pow(lat / S.thigh.len, 2));
+        resuelve();
+        if (fin) break;
+      }
+      if (corto) avisos.push('Tan abierto no es posible con estas medidas.');
+    }
+    return { P: P, ang: ang1, ang2: ang2, avisos: avisos, largo: { thigh: largo('thigh'), shank: largo('shank') } };
   };
 
   EYL.punto = function (P, ref) {
@@ -1021,21 +1079,30 @@ table.comp { background:none; font-variant-numeric:tabular-nums; }
 EYL.ejercicios.push({
   id: 'hip-thrust', principal: 'hip', nombre: 'Hip thrust', encuadre: [-0.75, 1.45, 1.15],
   nota: 'Los pies y el banco reparten el peso. «Empuje» cambia la dirección de la fuerza del pie: la postura no se mueve, pero el trabajo de cadera y rodilla sí.',
-  limites: 'No se representa la separación ni el giro de pies y rodillas, ni el rozamiento del suelo.',
+  limites: 'No representa el rozamiento del suelo. Separar los pies o abrir las puntas solo cambia lo que el fémur y la tibia miden de perfil: no calcula las fuerzas laterales ni el trabajo de los aductores por abrirse, y los estudios en 3D no coinciden sobre el efecto en la rodilla (Escamilla 2001; Larsen 2025).',
   controles: [
     { id: 'kg', label: 'Barra (total)', min: 0, max: 250, paso: 2.5, def: 100, unidad: 'kg' },
     { id: 'cadera', label: 'Cadera abajo', min: 0, max: 45, paso: 1, def: 0, unidad: '°' },
     { id: 'pies', label: 'Pies (– cerca / + lejos)', min: -0.2, max: 0.25, paso: 0.01, def: 0, unidad: 'm' },
     { id: 'empuje', label: 'Empuje (– tiro hacia mí / + hacia delante)', min: -30, max: 30, paso: 1, def: 0, unidad: '°' },
-    { id: 'banco', label: 'Altura del banco', min: 0.3, max: 0.55, paso: 0.01, def: 0.42, unidad: 'm' }
+    { id: 'banco', label: 'Altura del banco', min: 0.3, max: 0.55, paso: 0.01, def: 0.42, unidad: 'm' },
+    { id: 'sep', label: 'Pies más abiertos que las caderas', min: -0.08, max: 0.4, paso: 0.01, def: 0, unidad: 'm' },
+    { id: 'punta', label: 'Puntas (– dentro / + fuera)', min: -10, max: 45, paso: 1, def: 0, unidad: '°' }
+  ],
+  presets: [
+    { nombre: 'Pies de caderas', valores: { sep: 0, punta: 0 } },
+    { nombre: 'Pies de hombros', valores: { sep: 0.2, punta: 20 } },
+    { nombre: 'Pies anchos', valores: { sep: 0.35, punta: 35 } }
   ],
   asas: [{ punto: 'hip', params: ['cadera'] }, { punto: 'ankle', params: ['pies'] }],
   fuerzaAsa: { param: 'empuje', base: 90, apoyo: 0 },
   modelo: function (p, c) {
     var tronco = c.seg.lumbar.len + EYL.hombroEnTorax * c.seg.thorax.len;
-    var xa = tronco + c.seg.thigh.len + p.pies;
+    // con los pies abiertos el muslo mide menos de perfil y el pie se coloca más cerca
+    var lat = (p.sep || 0) / 2, xa = tronco + Math.sqrt(Math.max(0.01, c.seg.thigh.len * c.seg.thigh.len - lat * lat)) + p.pies;
     return {
       pose: {
+        abierta: { sep: p.sep, punta: p.punta },
         root: { joint: 'shoulder', x: 0, y: p.banco + 0.09 },
         angles: { lumbar: 180 - p.cadera, thorax: 180 - p.cadera, head: 165 - p.cadera },
         ik: [{ a: 'hip', mid: 'knee', end: 'ankle', target: [xa, c.tobillo], bend: 1 },
@@ -1055,7 +1122,7 @@ EYL.ejercicios.push({
 EYL.ejercicios.push({
   id: 'sentadilla', principal: 'hip', nombre: 'Sentadilla', encuadre: [-0.85, 0.85, 1.9],
   nota: 'Elige dónde va la barra y la profundidad: el tronco se ajusta solo para no caerse. Prueba a alargar el fémur en «Cuerpo».',
-  limites: 'No se representa la anchura de pies ni la rotación de cadera (abrir las puntas acorta el fémur visto de perfil).',
+  limites: 'Separar los pies o abrir las puntas solo cambia lo que el fémur y la tibia miden de perfil: no calcula las fuerzas laterales ni el trabajo de los aductores por abrirse, y los estudios en 3D no coinciden sobre el efecto en la rodilla (Escamilla 2001; Larsen 2025).',
   equilibrio: { param: 'tronco', min: -15, max: 95, fraccion: 0.5, label: 'Tronco inclinado' },
   controles: [
     { id: 'kg', label: 'Barra (total)', min: 0, max: 250, paso: 2.5, def: 80, unidad: 'kg' },
@@ -1063,7 +1130,14 @@ EYL.ejercicios.push({
     { id: 'prof', label: 'Profundidad (muslo)', min: 0, max: 115, paso: 1, def: 92, unidad: '°' },
     { id: 'espinilla', label: 'Rodillas adelante (tibia)', min: 0, max: 45, paso: 1, def: 30, unidad: '°' },
     { id: 'alza', label: 'Alza en los talones', min: 0, max: 15, paso: 1, def: 0, unidad: '°' },
-    { id: 'tronco', label: 'Tronco inclinado', min: -15, max: 95, paso: 1, def: 40, unidad: '°', auto: true }
+    { id: 'tronco', label: 'Tronco inclinado', min: -15, max: 95, paso: 1, def: 40, unidad: '°', auto: true },
+    { id: 'sep', label: 'Pies más abiertos que las caderas', min: -0.08, max: 0.4, paso: 0.01, def: 0, unidad: 'm' },
+    { id: 'punta', label: 'Puntas (– dentro / + fuera)', min: -10, max: 45, paso: 1, def: 0, unidad: '°' }
+  ],
+  presets: [
+    { nombre: 'Pies de caderas', valores: { sep: 0, punta: 0 } },
+    { nombre: 'Pies de hombros', valores: { sep: 0.2, punta: 20 } },
+    { nombre: 'Pies anchos', valores: { sep: 0.35, punta: 35 } }
   ],
   asas: [{ punto: 'hip', params: ['prof', 'espinilla'] }, { punto: 'knee', params: ['espinilla'] }],
   modelo: function (p, c) {
@@ -1073,6 +1147,7 @@ EYL.ejercicios.push({
     var frontal = p.barra === 'frontal';
     return {
       pose: {
+        abierta: { sep: p.sep, punta: p.punta },
         root: { joint: 'ankle', x: 0, y: c.tobillo },
         angles: { foot: -(p.alza || 0), shank: 90 - p.espinilla, thigh: 90 + p.prof, lumbar: tr, thorax: tr, head: Math.min(90, tr + 20) },
         ik: [{ a: 'shoulder', mid: 'elbow', end: 'grip', target: barra, bend: frontal ? -1 : 1 }]
@@ -1090,16 +1165,19 @@ EYL.ejercicios.push({
 EYL.ejercicios.push({
   id: 'peso-muerto', principal: 'hip', nombre: 'Peso muerto', encuadre: [-0.85, 0.85, 1.9],
   nota: 'Brazos largos, fémur largo o tronco largo cambian dónde queda la cadera al salir del suelo. Compruébalo en «Cuerpo» y «Comparar».',
-  limites: 'No representa el sumo (es plano frontal) ni la redondez de la espalda.',
+  limites: 'No representa la redondez de la espalda. Separar los pies o abrir las puntas solo cambia lo que el fémur y la tibia miden de perfil: no calcula las fuerzas laterales ni el trabajo de los aductores por abrirse, y los estudios en 3D no coinciden sobre el efecto en la rodilla (Escamilla 2001; Larsen 2025).',
   controles: [
     { id: 'kg', label: 'Barra (total)', min: 0, max: 300, paso: 2.5, def: 100, unidad: 'kg' },
     { id: 'subida', label: 'Recorrido (0 suelo → 1 arriba)', min: 0, max: 1, paso: 0.01, def: 0, unidad: '' },
     { id: 'espinilla', label: 'Rodillas adelante (tibia)', min: 0, max: 30, paso: 1, def: 12, unidad: '°' },
-    { id: 'hombros', label: 'Hombros por delante de la barra', min: -0.05, max: 0.16, paso: 0.01, def: 0.06, unidad: 'm' }
+    { id: 'hombros', label: 'Hombros por delante de la barra', min: -0.05, max: 0.16, paso: 0.01, def: 0.06, unidad: 'm' },
+    { id: 'sep', label: 'Pies más abiertos que las caderas', min: -0.08, max: 0.4, paso: 0.01, def: 0, unidad: 'm' },
+    { id: 'punta', label: 'Puntas (– dentro / + fuera)', min: -10, max: 45, paso: 1, def: 0, unidad: '°' }
   ],
   presets: [
-    { nombre: 'Convencional, suelo', valores: { subida: 0, espinilla: 14, hombros: 0.06 } },
-    { nombre: 'Rumano, abajo', valores: { subida: 0.4, espinilla: 3, hombros: 0.09 } }
+    { nombre: 'Convencional, suelo', valores: { subida: 0, espinilla: 14, hombros: 0.06, sep: 0, punta: 0 } },
+    { nombre: 'Rumano, abajo', valores: { subida: 0.4, espinilla: 3, hombros: 0.09, sep: 0, punta: 0 } },
+    { nombre: 'Sumo, suelo', valores: { subida: 0, espinilla: 10, hombros: 0.04, sep: 0.4, punta: 35 } }
   ],
   asas: [{ punto: 'grip', params: ['subida'] }, { punto: 'knee', params: ['espinilla'] }, { punto: 'shoulder', params: ['hombros'] }],
   modelo: function (p, c) {
@@ -1113,6 +1191,7 @@ EYL.ejercicios.push({
     var esp = p.espinilla * (1 - p.subida);
     return {
       pose: {
+        abierta: { sep: p.sep, punta: p.punta },
         root: { joint: 'ankle', x: 0, y: c.tobillo },
         angles: { shank: 90 - esp },
         ik: [{ a: 'knee', mid: 'hip', end: 'shoulder', target: hombro, bend: 1 },
@@ -1174,14 +1253,21 @@ EYL.ejercicios.push({
 EYL.ejercicios.push({
   id: 'prensa', principal: 'knee', nombre: 'Prensa', encuadre: [-0.9, 1.15, 1.6],
   nota: 'Pies arriba o abajo en la plataforma y la dirección del empuje cambian el reparto entre cadera y rodilla.',
-  limites: 'Carril sin rozamiento. El peso incluye el carro. No se calcula la zona lumbar (va apoyada en el respaldo).',
+  limites: 'Carril sin rozamiento. El peso incluye el carro. No se calcula la zona lumbar (va apoyada en el respaldo). Separar los pies o abrir las puntas solo cambia lo que el fémur y la tibia miden de perfil: no calcula las fuerzas laterales ni el trabajo de los aductores por abrirse, y los estudios en 3D no coinciden sobre el efecto en la rodilla (Escamilla 2001; Larsen 2025).',
   controles: [
     { id: 'kg', label: 'Discos + carro', min: 0, max: 400, paso: 5, def: 140, unidad: 'kg' },
     { id: 'flex', label: 'Bajada', min: 0, max: 1, paso: 0.02, def: 0.7, unidad: '' },
     { id: 'pies', label: 'Pies (– abajo / + arriba)', min: -0.2, max: 0.3, paso: 0.01, def: 0.05, unidad: 'm' },
     { id: 'empuje', label: 'Empuje (– hacia abajo / + hacia arriba)', min: -25, max: 25, paso: 1, def: 0, unidad: '°' },
     { id: 'carril', label: 'Inclinación del carril', min: 20, max: 90, paso: 1, def: 45, unidad: '°' },
-    { id: 'respaldo', label: 'Respaldo (tumbado)', min: 20, max: 80, paso: 1, def: 50, unidad: '°' }
+    { id: 'respaldo', label: 'Respaldo (tumbado)', min: 20, max: 80, paso: 1, def: 50, unidad: '°' },
+    { id: 'sep', label: 'Pies más abiertos que las caderas', min: -0.08, max: 0.4, paso: 0.01, def: 0, unidad: 'm' },
+    { id: 'punta', label: 'Puntas (– dentro / + fuera)', min: -10, max: 45, paso: 1, def: 0, unidad: '°' }
+  ],
+  presets: [
+    { nombre: 'Pies de caderas', valores: { sep: 0, punta: 0 } },
+    { nombre: 'Pies de hombros', valores: { sep: 0.2, punta: 20 } },
+    { nombre: 'Pies anchos', valores: { sep: 0.35, punta: 35 } }
   ],
   asas: [{ punto: 'ankle', params: ['flex', 'pies'] }],
   fuerzaAsa: { param: 'empuje', base: 'carril+180', carga: 0 },
@@ -1194,6 +1280,7 @@ EYL.ejercicios.push({
     var tr = 180 - (90 - p.respaldo);
     return {
       pose: {
+        abierta: { sep: p.sep, punta: p.punta },
         root: { joint: 'hip', x: 0, y: 0.35 },
         angles: { lumbar: tr, thorax: tr, head: tr - 20, upperArm: -55, forearm: -15, foot: p.carril + 90 },
         ik: [{ a: 'hip', mid: 'knee', end: 'ankle', target: [pie.x, pie.y], bend: 1 }]
@@ -1423,7 +1510,7 @@ EYL.ejercicios.push({
       else if (p.apoyo === 'dos') apoyos = [{ tipo: 'direccion', at: { seg: 'foot', t: 0.45 }, dir: p.empuje, nombre: 'Pie' },
                                            { tipo: 'libre', at: p.apoyo2En, nombre: 'Apoyo' }];
       return {
-        pose: { root: { joint: p.raiz, x: p.rx, y: ry }, angles: ang },
+        pose: { abierta: p.abierta, root: { joint: p.raiz, x: p.rx, y: ry }, angles: ang },
         colgado: p.apoyo === 'colgado' ? 'grip' : null,
         cargas: (p.cargas || []).map(function (q) {
           return { tipo: q.tipo, at: q.at, kg: q.kg, dir: q.dir, desde: [q.px, q.py], disco: q.tipo === 'peso' };
@@ -1960,6 +2047,238 @@ EYL.ejercicios.push({
 })();
 </script>
 <script>
+/* Vistas de frente, de espalda y desde arriba de la misma postura que el perfil. Solo dibujan: no calculan fuerzas.
+ * Tercera dimensión: z, positiva hacia la derecha de la persona. La altura y el fondo (x, y) salen del motor;
+ * las anchuras de cadera y hombros, los codos y el agarre son aproximaciones solo para dibujar.
+ */
+(function (G) {
+  var EYL = G.EYL = G.EYL || {};
+  var CADERA = 0.05, HOMBRO = 0.108; // media anchura entre articulaciones, fracción de la estatura (aprox.)
+  var AGARRE = { sentadilla: 0.72, 'press-banca': 0.64, 'press-militar': 0.52, remo: 0.46, 'dominada-jalon': 0.7,
+    'hip-thrust': 0.6, curl: 0.4, zancada: 0.5, prensa: 0.5 };
+  var CODOS = { 'press-banca': 0.07, 'press-militar': 0.05, sentadilla: 0.04, 'dominada-jalon': 0.05 }; // cuánto se abren
+  var VERDE = { n1: '#b9d3ba', n2: '#74a878', n3: '#3b7f41', n4: '#14501a' };
+  var PIEL = '#C4CEC3', BORDE = '#7f8c81', HIERRO = '#4A544C';
+
+  function n(x) { return (+x).toFixed(4); }
+  function p3(p, z) { return { x: p.x, y: p.y, z: z }; }
+  function entre(a, b, t) { return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t }; }
+
+  /* Postura en tres dimensiones. lados[0] = derecha (la del perfil), lados[1] = izquierda. */
+  EYL.tres = function (sim, ejercicio, params, agarre) {
+    var P = sim.P, H = sim.cuerpo.H, sep = params.sep || 0, tg = Math.tan((params.punta || 0) * Math.PI / 180);
+    var hc = CADERA * H, hh = HOMBRO * H;
+    var ag = agarre || AGARRE[ejercicio.id] || 2 * hh;
+    if (!agarre && ejercicio.id === 'peso-muerto' && sep > 0.15) ag = 0.32; // sumo: manos por dentro de las rodillas
+    var lados = [1, -1].map(function (s, i) {
+      var suf = i === 1 && P.knee2 ? '2' : '';
+      var A = P['ankle' + suf], talon = P['heel' + suf], punta = P['toe' + suf];
+      var d = EYL.vec.sub(punta, talon), l = EYL.vec.mod(d) || 1;
+      var za = s * (hc + sep / 2);
+      function pierna(q) { return p3(q, za + s * tg * ((q.x - A.x) * d.x + (q.y - A.y) * d.y) / l); } // en la línea del pie
+      var codo = s * (hh + (ag / 2 - hh) * 0.5 + (CODOS[ejercicio.id] || 0));
+      return {
+        s: s, suf: suf,
+        ankle: pierna(A), heel: pierna(talon), toe: pierna(punta), knee: pierna(P['knee' + suf]), hip: p3(P.hip, s * hc),
+        shoulder: p3(P.shoulder, s * hh), elbow: p3(P.elbow, codo),
+        wrist: p3(P.wrist, s * ag / 2), grip: p3(P.grip, s * ag / 2)
+      };
+    });
+    var cabeza = EYL.vec.add(P.C7, EYL.vec.mul(EYL.vec.sub(P.vertex, P.C7), 0.55));
+    return { lados: lados, hip: p3(P.hip, 0), L: p3(P.L, 0), C7: p3(P.C7, 0), hombros: p3(P.shoulder, 0), cabeza: p3(cabeza, 0),
+      hc: hc, hh: hh, agarre: ag, k: H / 1.75 };
+  };
+
+  /* Cámaras: u = horizontal en pantalla, v = vertical (arriba +), f = cercanía. */
+  var CAMARAS = {
+    frente: function (q) { return { u: -q.z, v: q.y, f: q.x }; },
+    espalda: function (q) { return { u: q.z, v: q.y, f: -q.x }; },
+    arriba: function (q) { return { u: q.z, v: q.x, f: q.y }; }
+  };
+
+  EYL.dibujarVista = function (svg, sim, modelo, ejercicio, op) {
+    var cam = CAMARAS[op.vista], T = EYL.tres(sim, ejercicio, op.params, op.agarre), k = T.k;
+    var caja = svg.getBoundingClientRect(), cw = caja.width || 375, ch = caja.height || 300;
+    var piezas = [], pts = [], rotulos = [];
+    function ver(q) { var r = cam(q); pts.push(r); return r; }
+    function xy(r) { return n(r.u) + ',' + n(-r.v); }
+    function raya(a, b, color, ancho, extra) {
+      return '<line x1="' + n(a.u) + '" y1="' + n(-a.v) + '" x2="' + n(b.u) + '" y2="' + n(-b.v) + '" stroke="' + color + '" stroke-width="' + n(ancho) + '" stroke-linecap="round"' + (extra || '') + '/>';
+    }
+    function poligono(rs, relleno, borde, ancho, extra) {
+      return '<polygon points="' + rs.map(xy).join(' ') + '" fill="' + relleno + '" stroke="' + borde + '" stroke-width="' + n(ancho) + '" stroke-linejoin="round"' + (extra || '') + '/>';
+    }
+    function pieza(f, s, extra) { piezas.push({ f: f + (extra || 0), s: s }); }
+    function capsula(a, b, ancho, encima) {
+      var A = ver(a), B = ver(b);
+      pieza((A.f + B.f) / 2, raya(A, B, BORDE, ancho * k + 0.012) + raya(A, B, PIEL, ancho * k) + (encima || ''));
+    }
+
+    // ---------- músculos ----------
+    var cara = op.vista === 'frente' ? 'f' : op.vista === 'espalda' ? 'b' : null;
+    function color(id, lado) {
+      var m = sim.musculos[id]; if (!m || !cara || !op.musculos) return null;
+      if (sim.P.knee2 && /^(hip|knee|ankle)/.test(m.art) && lado !== undefined && (m.art.slice(-1) === '2') !== (lado === 1)) return null;
+      return VERDE[op.nivel(id)] || null;
+    }
+    // tira a lo largo de un segmento: de t0 a t1, desplazada «fuera» metros hacia el lado externo
+    function tira(id, i, a, b, t0, t1, fuera, ancho, caras) {
+      var c = color(id, i); if (!c || caras.indexOf(cara) < 0) return '';
+      var A = cam(entre(a, b, t0)), B = cam(entre(a, b, t1));
+      var du = B.u - A.u, dv = B.v - A.v, l = Math.hypot(du, dv);
+      var nu = l > 0.01 ? -dv / l : 1, nv = l > 0.01 ? du / l : 0;
+      var signo = (cam(a).u >= 0 ? 1 : -1) * (nu >= 0 ? 1 : -1);
+      var o = fuera * k * signo;
+      return raya({ u: A.u + nu * o, v: A.v + nv * o }, { u: B.u + nu * o, v: B.v + nv * o }, c, ancho * k);
+    }
+
+    // ---------- piernas y brazos ----------
+    T.lados.forEach(function (q, i) {
+      capsula(q.heel, q.toe, 0.085);
+      capsula(q.knee, q.ankle, 0.095,
+        tira('tibial', i, q.knee, q.ankle, 0.1, 0.62, 0.016, 0.03, 'f') +
+        tira('gemelos', i, q.knee, q.ankle, 0.08, 0.42, 0.022, 0.036, 'b') + tira('gemelos', i, q.knee, q.ankle, 0.08, 0.42, -0.022, 0.036, 'b') +
+        tira('soleo', i, q.knee, q.ankle, 0.5, 0.74, 0, 0.045, 'b'));
+      capsula(q.hip, q.knee, 0.135,
+        tira('aductor', i, q.hip, q.knee, 0.1, 0.55, -0.042, 0.035, 'fb') +
+        tira('vastos', i, q.hip, q.knee, 0.3, 0.88, 0.037, 0.042, 'f') + tira('vastos', i, q.hip, q.knee, 0.68, 0.9, -0.035, 0.042, 'f') +
+        tira('recto', i, q.hip, q.knee, 0.14, 0.76, 0, 0.038, 'f') + tira('flexCadera', i, q.hip, q.knee, 0.02, 0.2, -0.015, 0.035, 'f') +
+        tira('isquios', i, q.hip, q.knee, 0.28, 0.86, 0.028, 0.044, 'b') + tira('isquios', i, q.hip, q.knee, 0.28, 0.86, -0.028, 0.044, 'b'));
+      capsula(q.shoulder, q.elbow, 0.08,
+        tira('biceps', i, q.shoulder, q.elbow, 0.3, 0.86, 0, 0.042, 'f') + tira('triceps', i, q.shoulder, q.elbow, 0.22, 0.9, 0, 0.048, 'b') +
+        tira('deltAnt', i, q.shoulder, q.elbow, 0, 0.24, 0.006, 0.06, 'f') + tira('deltPost', i, q.shoulder, q.elbow, 0, 0.24, 0.006, 0.06, 'b'));
+      capsula(q.elbow, q.wrist, 0.062, tira('braquial', i, q.elbow, q.wrist, 0.05, 0.55, 0.008, 0.036, 'f'));
+      capsula(q.wrist, q.grip, 0.045);
+    });
+
+    // ---------- tronco y cabeza ----------
+    // punto del tronco: h de 0 (cadera) a 1 (L) y 2 (hombros); w de -1 a 1 de lado a lado
+    var ancho = [T.hc * 1.35, T.hc * 1.25, T.hh * 0.88];
+    function tr(h, w) {
+      var i = h < 1 ? 0 : 1, t = h - i, c = entre(i ? T.L : T.hip, i ? T.hombros : T.L, t);
+      c.z = w * (ancho[i] + (ancho[i + 1] - ancho[i]) * t);
+      return c;
+    }
+    function tronco(contorno, musculos) {
+      var rs = contorno.map(function (c) { return ver(tr(c[0], c[1])); });
+      var f = rs.reduce(function (a, r) { return a + r.f; }, 0) / rs.length;
+      var s = poligono(rs, BORDE, BORDE, 0.07 * k + 0.012) + poligono(rs, PIEL, PIEL, 0.07 * k);
+      musculos.forEach(function (m) {
+        var c = color(m[0]); if (!c || m[1] !== cara) return;
+        [1, -1].forEach(function (lado) {
+          s += poligono(m[2].map(function (h) { return cam(tr(h[0], h[1] * lado)); }), c, c, 0.012);
+        });
+      });
+      pieza(f, s, 0.001);
+    }
+    tronco([[0, -1], [0, 1], [1, 1], [2, 1], [2, -1], [1, -1]], [
+      ['abdomen', 'f', [[0.15, 0.06], [0.15, 0.3], [1.3, 0.34], [1.3, 0.06]]],
+      ['pecEst', 'f', [[1.45, 0.08], [1.4, 0.55], [1.66, 0.88], [1.68, 0.08]]],
+      ['pecClav', 'f', [[1.76, 0.08], [1.76, 0.85], [1.94, 0.8], [1.94, 0.08]]],
+      ['erectores', 'b', [[0.2, 0.08], [0.2, 0.34], [1.6, 0.28], [1.6, 0.08]]],
+      ['dorsal', 'b', [[0.8, 0.42], [1.5, 0.92], [1.75, 0.85], [1.5, 0.36]]]
+    ]);
+    T.lados.forEach(function (q, i) { // glúteo, por detrás de la cadera
+      var c = color('gluteo', i);
+      if (!c || cara !== 'b') return;
+      var a = cam(tr(0.35, q.s * 0.45)), b = cam(entre(q.hip, q.knee, 0.14));
+      pieza(a.f, raya(a, b, c, 0.075 * k), 0.02);
+    });
+    var c7 = ver(T.C7), cab = ver(T.cabeza);
+    pieza((c7.f + cab.f) / 2, raya(c7, cab, BORDE, 0.075 * k + 0.012) + raya(c7, cab, PIEL, 0.075 * k) +
+      '<circle cx="' + n(cab.u) + '" cy="' + n(-cab.v) + '" r="' + n(0.105 * k) + '" fill="' + PIEL + '" stroke="' + BORDE + '" stroke-width="0.006"/>', 0.002);
+    pts.push({ u: cab.u, v: cab.v + 0.12 });
+
+    // ---------- material ---------- (z = a lo ancho)
+    function barra(c, medio, disco, radio) {
+      var a = ver(p3(c, -medio)), b = ver(p3(c, medio)), s = raya(a, b, HIERRO, 0.026);
+      if (disco) [-1, 1].forEach(function (l) {
+        var z = l * (medio - 0.06);
+        var e = op.vista === 'arriba'
+          ? [ver({ x: c.x - radio, y: c.y, z: z }), ver({ x: c.x + radio, y: c.y, z: z })]
+          : [ver({ x: c.x, y: c.y - radio, z: z }), ver({ x: c.x, y: c.y + radio, z: z })];
+        s += raya(e[0], e[1], HIERRO, 0.055, ' stroke-opacity="0.75"');
+      });
+      pieza(a.f, s, 0.03);
+    }
+    var mancuernas = ejercicio.id === 'curl' || ejercicio.id === 'zancada';
+    sim.cargas.forEach(function (c) {
+      if (c.tipo === 'carril') return;
+      if (c.tipo === 'cable') {
+        var desde = { x: c.carga.desde[0], y: c.carga.desde[1], z: 0 };
+        var a = ver(p3(c.p, 0)), b = ver(desde);
+        pieza(Math.min(a.f, b.f), raya(a, b, HIERRO, 0.012) + '<circle cx="' + n(b.u) + '" cy="' + n(-b.v) + '" r="0.045" fill="#fff" stroke="' + HIERRO + '" stroke-width="0.022"/>');
+        barra(c.p, T.agarre / 2 + 0.06, false);
+      } else if (mancuernas) {
+        T.lados.forEach(function (q) {
+          var g = q.grip, a = ver({ x: g.x, y: g.y, z: g.z - 0.09 }), b = ver({ x: g.x, y: g.y, z: g.z + 0.09 });
+          pieza(a.f, raya(a, b, HIERRO, 0.024) + [a, b].map(function (r) {
+            return '<circle cx="' + n(r.u) + '" cy="' + n(-r.v) + '" r="0.038" fill="' + HIERRO + '" fill-opacity="0.8"/>';
+          }).join(''), 0.03);
+        });
+      } else if (c.carga.disco) barra(c.p, Math.max(0.82, T.agarre / 2 + 0.3), true, 0.17);
+      else barra(c.p, T.agarre / 2 + 0.06, false);
+    });
+    (modelo.escenario || []).forEach(function (e) {
+      if (e.tipo === 'caja') {
+        var x = [e.x, e.x + e.ancho], v = op.vista === 'arriba'
+          ? [{ x: x[0], y: e.alto, z: -0.3 }, { x: x[0], y: e.alto, z: 0.3 }, { x: x[1], y: e.alto, z: 0.3 }, { x: x[1], y: e.alto, z: -0.3 }]
+          : [{ x: e.x + e.ancho / 2, y: 0, z: -0.3 }, { x: e.x + e.ancho / 2, y: 0, z: 0.3 }, { x: e.x + e.ancho / 2, y: e.alto, z: 0.3 }, { x: e.x + e.ancho / 2, y: e.alto, z: -0.3 }];
+        var rs = v.map(ver);
+        pieza(-99, poligono(rs, '#D5DBD2', '#D5DBD2', 0.02)); // el banco va debajo de la persona
+      } else if (e.tipo === 'barraFija') barra({ x: e.x, y: e.y }, 0.75, false);
+      else if (e.tipo === 'plataforma') { // solo el contorno, para que no tape a la persona
+        var q = T.lados[0], c = entre(q.heel, q.toe, 0.5), d = EYL.vec.dir(e.ang + 90);
+        var esq = [[-0.22, -0.45], [-0.22, 0.45], [0.22, 0.45], [0.22, -0.45]].map(function (m) {
+          return ver({ x: c.x + d.x * m[0], y: c.y + d.y * m[0], z: m[1] });
+        });
+        pieza(99, poligono(esq, 'none', HIERRO, 0.014, ' stroke-dasharray="0.05 0.035"'));
+      }
+    });
+
+    // ---------- encuadre, suelo y medidas ----------
+    var R = T.lados[0], I = T.lados[1];
+    var medio = 0.45, v0 = 1e9, v1 = -1e9;
+    pts.forEach(function (r) { medio = Math.max(medio, Math.abs(r.u)); v0 = Math.min(v0, r.v); v1 = Math.max(v1, r.v); });
+    if (op.vista !== 'arriba') v0 = Math.min(0, v0);
+    var e = [-medio - 0.12, medio + 0.12, v0 - 0.34, v1 + 0.26];
+    var W = e[1] - e[0], h = e[3] - e[2], esc = Math.min(cw / W, ch / h);
+    function px(v) { return v / esc; }
+    function texto(u, v, t, tam, ancla) {
+      return '<text x="' + n(u) + '" y="' + n(-v) + '" font-size="' + n(px(tam)) + '" fill="#141816" text-anchor="' + (ancla || 'middle') +
+        '" font-weight="600" stroke="#fff" stroke-width="' + n(px(tam * 0.25)) + '" paint-order="stroke">' + t + '</text>';
+    }
+    var a1 = cam(R.ankle), a2 = cam(I.ankle), yc = e[2] + 0.2;
+    var pies = Math.round(Math.abs(R.ankle.z - I.ankle.z) * 100);
+    var cota = raya({ u: a1.u, v: yc }, { u: a2.u, v: yc }, '#6a706c', px(1.5)) +
+      [a1, a2].map(function (a) { return raya({ u: a.u, v: yc - px(5) }, { u: a.u, v: yc + px(5) }, '#6a706c', px(1.5)); }).join('') +
+      texto(0, yc - px(15), 'Tobillos a ' + pies + ' cm' + (op.vista === 'arriba' ? '' : ' · cadera a ' + Math.round(R.hip.y * 100) + ' cm'), 12);
+    var tumbado = ejercicio.id === 'hip-thrust' || ejercicio.id === 'press-banca';
+    var desdePies = sim.P.vertex.x < sim.P.hip.x;
+    var titulo = op.vista === 'arriba' ? 'Desde arriba' : !tumbado ? (op.vista === 'frente' ? 'Desde delante' : 'Desde detrás')
+      : ((op.vista === 'frente') === desdePies ? 'Desde los pies' : 'Desde la cabeza');
+    var marcas = '';
+    if (op.vista === 'arriba') {
+      var punta = Math.round(op.params.punta || 0);
+      T.lados.forEach(function (q) {
+        var t = cam(q.toe), t0 = cam(q.heel);
+        marcas += raya(t0, { u: t0.u + (t.u - t0.u) * 1.5, v: t0.v + (t.v - t0.v) * 1.5 }, '#8A6D00', px(1.5), ' stroke-dasharray="' + n(px(5)) + ' ' + n(px(3)) + '"');
+        if (op.params.punta !== undefined) marcas += texto(t.u + (t.u >= 0 ? 1 : -1) * px(12), t.v + px(6), punta + '°', 12, t.u >= 0 ? 'start' : 'end');
+      });
+    }
+
+    piezas.sort(function (a, b) { return a.f - b.f; });
+    svg.setAttribute('viewBox', n(e[0]) + ' ' + n(-e[3]) + ' ' + n(W) + ' ' + n(h));
+    var vh = ch / esc;
+    svg.innerHTML = (op.vista === 'arriba' ? '' : raya({ u: e[0] - 2, v: -0.008 }, { u: e[1] + 2, v: -0.008 }, '#8D998F', 0.015)) +
+      piezas.map(function (q) { return q.s; }).join('') + marcas + cota +
+      texto(0, e[3] - h / 2 + vh / 2 - px(16), titulo, 12.5);
+    svg.encuadre = null;
+    svg.agarre = T.agarre;
+  };
+})(typeof window !== 'undefined' ? window : this);
+</script>
+<script>
 /* Interfaz. Todo se guarda solo en el dispositivo (localStorage). */
 (function () {
   var V = EYL.vec;
@@ -1981,6 +2300,7 @@ EYL.ejercicios.push({
   var refA = leer('refA', null);
   var ej, p, sim, modelo, seleccion, auto = true;
   var memoria = {}; // ajustes de cada ejercicio mientras la página está abierta
+  var plano = 'perfil', agarres = {};
 
   function porId(id) { return EYL.ejercicios.filter(function (e) { return e.id === id; })[0]; }
   function defecto(e) {
@@ -2014,11 +2334,22 @@ EYL.ejercicios.push({
     if (c.q !== p) p = c.q;
     if (!sim.art[seleccion]) seleccion = sim.art[ej.principal] ? ej.principal : modelo.articulaciones[0];
     var fantasma = $('verFantasma').checked ? calcular(referencia(), p).r : null;
-    EYL.dibujar($('lienzo'), sim, modelo, ej, {
+    var perfil = plano === 'perfil';
+    ['verFuerzas', 'verBrazos', 'verFantasma'].forEach(function (id) { $(id).parentNode.hidden = !perfil; });
+    $('verMusculos').parentNode.hidden = plano === 'arriba';
+    $('chips').hidden = !perfil;
+    $('vistaAjustes').hidden = perfil;
+    $('lienzo').setAttribute('aria-label', 'Figura: vista ' + plano);
+    if (!perfil) {
+      EYL.dibujarVista($('lienzo'), sim, modelo, ej, { vista: plano, params: p, agarre: agarres[ej.id], musculos: $('verMusculos').checked,
+        nivel: function (id) { return nivel(sim, id); } });
+      $('agarre').value = $('lienzo').agarre; $('agarreCm').textContent = Math.round($('lienzo').agarre * 100) + ' cm';
+    } else EYL.dibujar($('lienzo'), sim, modelo, ej, {
       fuerzas: $('verFuerzas').checked, brazos: $('verBrazos').checked, musculos: $('verMusculos').checked,
       seleccion: seleccion, fantasma: fantasma, encuadre: activa ? $('lienzo').encuadre : null, asas: asas().map(function (a) { return { p: a.pos }; })
     });
     $('avisos').textContent = sim.avisos.join(' ');
+    $('abierto').hidden = !(p.sep || p.punta) || ej.libre;
     pintarValores();
     pintarChips();
     pintarMusculos();
@@ -2043,6 +2374,7 @@ EYL.ejercicios.push({
   var TRONCO_M = { erectores: 1, abdomen: 1 }, segunId = {};
   var EXTREMOS = { 'hip-thrust': { pies: ['Pies cerca', 'Pies lejos'], empuje: ['Tiro hacia mí', 'Empujo delante'] },
     prensa: { pies: ['Pies abajo', 'Pies arriba'], empuje: ['Empujo abajo', 'Empujo arriba'] } };
+
   var PREFERIDOS = ['pies', 'espinilla', 'paso', 'avance', 'tronco'];
   /* En los ejercicios de brazo solo se comparan hombro y codo: las piernas apenas sostienen la postura. */
   function deBrazo() { return ej.principal === 'shoulder' || ej.principal === 'elbow'; }
@@ -2074,7 +2406,7 @@ EYL.ejercicios.push({
   }
   function pintarSegun() {
     var caja = $('segun'), arriba = $('posiciones');
-    var lista = ej.controles.filter(function (c) { return c.tipo !== 'opciones' && c.id !== 'kg' && !(c.auto && auto); });
+    var lista = ej.controles.filter(function (c) { return c.tipo !== 'opciones' && c.id !== 'kg' && c.id !== 'sep' && c.id !== 'punta' && !(c.auto && auto); });
     if (!lista.length) { caja.innerHTML = ''; arriba.innerHTML = ''; return; }
     var c = lista.filter(function (x) { return x.id === segunId[ej.id]; })[0];
     if (!c) c = (deBrazo() ? ['toque', 'barraX', 'altura', 'tronco', 'codo'] : PREFERIDOS).map(function (k) { return lista.filter(function (x) { return x.id === k; })[0]; }).filter(Boolean)[0] || lista[0];
@@ -2251,6 +2583,7 @@ EYL.ejercicios.push({
   function aLibre() {
     var q = defecto(porId('libre'));
     porId('libre').segmentos.forEach(function (s) { q[s[0]] = Math.round(EYL.norm(sim.ang[s[0]])); });
+    q.abierta = modelo.pose.abierta;
     q.raiz = 'ankle'; q.rx = sim.P.ankle.x; q.ry = sim.P.ankle.y;
     q.apoyo = modelo.colgado ? 'colgado' : (modelo.apoyos[0].tipo === 'suelo' ? 'suelo' : 'fijo');
     if (ej.id === 'hip-thrust') { q.apoyo = 'dos'; q.apoyo2En = 'shoulder'; q.empuje = 90 + p.empuje; }
@@ -2275,7 +2608,7 @@ EYL.ejercicios.push({
 
   /* ---------- tocar el dibujo ---------- */
   function asas() {
-    if (!sim) return [];
+    if (!sim || plano !== 'perfil') return [];
     var P = sim.P, l = [];
     if (ej.libre) {
       ['ankle', 'toe', 'knee', 'hip', 'L', 'C7', 'vertex', 'elbow', 'grip'].forEach(function (j) { l.push({ tipo: 'libre', j: j, pos: P[j] }); });
@@ -2476,6 +2809,13 @@ EYL.ejercicios.push({
   $('aLibre').onclick = aLibre;
   $('auto').onchange = function () { auto = this.checked; pintar(); };
   ['verFuerzas', 'verBrazos', 'verMusculos', 'verFantasma'].forEach(function (id) { $(id).onchange = pintar; });
+  $('planos').onclick = function (ev) {
+    var b = ev.target.closest('button'); if (!b) return;
+    plano = b.dataset.v;
+    [].forEach.call(this.children, function (x) { x.className = x === b ? 'activa' : ''; x.setAttribute('aria-pressed', x === b); });
+    pintar();
+  };
+  $('agarre').oninput = function () { agarres[ej.id] = +this.value; pintar(); };
   $('pestanas').onclick = function (ev) {
     var b = ev.target.closest('button'); if (!b) return;
     [].forEach.call(this.children, function (x) { x.className = x === b ? 'activa' : ''; });
